@@ -253,15 +253,19 @@ describe('R5c–R5e — properties', () => {
     );
   });
 
-  it('invariant 15 / R5c: deferred ⇔ plannedDate > departureDate; departureDate and earliestStart never change', () => {
+  it('invariant 15 / R5c: deferred ⇔ plannedDate > departureDate; departureDate, earliestStart and deadline never change', () => {
     fc.assert(
       fc.property(planningScenarioArb, ([bookings, w, headcount]) => {
         const { tasks, p } = run(bookings, w, headcount);
         const original = new Map(tasks.map((t) => [key(t), t]));
-        for (const t of p.tasks) {
+        // Carried-over tasks (R5g) are planned too: the same fields never change.
+        for (const t of [...p.tasks, ...p.carriedOver]) {
           expect(t.deferred).toBe(t.plannedDate > t.departureDate);
           expect(t.plannedDate >= t.departureDate).toBe(true);
           expect(t.earliestStart).toBe(original.get(key(t))?.earliestStart);
+          expect(t.deadline, `deadline of cottage ${String(t.cottageNumber)}`).toBe(
+            original.get(key(t))?.deadline,
+          );
         }
       }),
     );

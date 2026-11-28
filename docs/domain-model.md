@@ -481,7 +481,7 @@ For any randomly generated week of bookings and availability, the generated sche
 14. A task is at risk ⇔ it has a deadline and `deadline − windowStart < estimatedMinutes` (`windowStart` = `earliestStart`,
     or `plannedDate + workdayStart` if deferred). A task without a deadline is never at risk; every at-risk task is
     tight; a task with a negative window is at risk; a deferred task is never at risk.
-15. `deferred` ⇔ `plannedDate > departureDate`. Planning never changes `departureDate` or `earliestStart`.
+15. `deferred` ⇔ `plannedDate > departureDate`. Planning never changes `departureDate`, `earliestStart` or `deadline`.
 16. A task is planned on a Saturday or Sunday only if it cannot wait until the following Monday (R5f).
 17. A reserve is used on a day only when every available regular housekeeper under the weekly limit (R9a) has a task,
     and only for tasks that cannot be deferred (R10b).

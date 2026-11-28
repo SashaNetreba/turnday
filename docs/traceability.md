@@ -165,7 +165,7 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 - packages/domain/src/R5c-R5e.deferral.test.ts › R5c — deferral › R5c: premium with early check-in 14:00 is not deferred onto its arrival day and goes to shortfall
 - packages/domain/src/R5c-R5e.deferral.test.ts › R5c — deferral › R5c: the arrival day counts when workdayStart + estimate fits before check-in (stable, 14:30 ≤ 16:00)
 - packages/domain/src/R5c-R5e.deferral.test.ts › R5c–R5e — properties › invariant 14 / R5c: at risk ⇔ deadline − windowStart < estimate; a deferred task is never at risk
-- packages/domain/src/R5c-R5e.deferral.test.ts › R5c–R5e — properties › invariant 15 / R5c: deferred ⇔ plannedDate > departureDate; departureDate and earliestStart never change
+- packages/domain/src/R5c-R5e.deferral.test.ts › R5c–R5e — properties › invariant 15 / R5c: deferred ⇔ plannedDate > departureDate; departureDate, earliestStart and deadline never change
 - packages/domain/src/R5c-R5e.deferral.test.ts › R5c–R5e — properties › invariant 8 / R5c: no deferred task is planned past its deadline; a staffed task that cannot meet it is at risk
 - packages/domain/src/R5c-R5e.deferral.test.ts › R5c–R5e — properties › invariant 9 / R5c: a task is deferred only past days with no regular left or weekend days it could wait through, never with a same-day arrival
 
@@ -391,7 +391,7 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 
 ### Invariant 15
 
-- packages/domain/src/R5c-R5e.deferral.test.ts › R5c–R5e — properties › invariant 15 / R5c: deferred ⇔ plannedDate > departureDate; departureDate and earliestStart never change
+- packages/domain/src/R5c-R5e.deferral.test.ts › R5c–R5e — properties › invariant 15 / R5c: deferred ⇔ plannedDate > departureDate; departureDate, earliestStart and deadline never change
 
 ### Invariant 16
 
