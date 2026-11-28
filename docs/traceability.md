@@ -7,13 +7,13 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 
 ## Summary
 
-- Rules: 22 of 27 covered
-- Invariants: 23 of 26 covered
+- Rules: 23 of 27 covered
+- Invariants: 24 of 26 covered
 
 ## NOT COVERED
 
-- Rules: R7, R8, R13, R14, R15
-- Invariants: 4, 6, 10
+- Rules: R8, R13, R14, R15
+- Invariants: 6, 10
 
 ## Rules
 
@@ -32,8 +32,8 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 | R5f Weekend | 10 | covered |
 | R5g Carry-over | 10 | covered |
 | R5h Weekend alternative | 7 | covered |
-| R6 Default crew size | 2 | covered |
-| R7 Any housekeeper, any cottage | 0 | **NOT COVERED** |
+| R6 Default crew size | 3 | covered |
+| R7 Any housekeeper, any cottage | 7 | covered |
 | R7a Stable first | 14 | covered |
 | R8 Manual crew of 2 | 0 | **NOT COVERED** |
 | R9 One clean per housekeeper per day | 2 | covered |
@@ -54,7 +54,7 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 | 1 | 3 | covered |
 | 2 | 1 | covered |
 | 3 | 1 | covered |
-| 4 | 0 | **NOT COVERED** |
+| 4 | 1 | covered |
 | 5 | 1 | covered |
 | 6 | 0 | **NOT COVERED** |
 | 7 | 2 | covered |
@@ -221,8 +221,19 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 
 ### R6 Default crew size
 
+- packages/domain/src/R6.crew-size.test.ts › R6 / R7 — properties › invariant 4 / R6 / R7: without R8, every crew is exactly one housekeeper, stable and premium alike
 - packages/domain/src/R6.crew-size.test.ts › R6 — default crew size › R6: an at-risk task still gets a crew of 1 (raising it is left to the later crew rules)
 - packages/domain/src/R6.crew-size.test.ts › R6 — default crew size › R6: every task gets a crew of 1, stable and premium alike
+
+### R7 Any housekeeper, any cottage
+
+- packages/domain/src/R6.crew-size.test.ts › R6 / R7 — properties › invariant 4 / R6 / R7: without R8, every crew is exactly one housekeeper, stable and premium alike
+- packages/domain/src/R6.crew-size.test.ts › R7 — any housekeeper, any cottage › R7: a lone regular without stableFirst with one premium task (cottage 11) cleans it alone
+- packages/domain/src/R6.crew-size.test.ts › R7 — any housekeeper, any cottage › R7: a lone regular without stableFirst with one stable task (cottage 3) cleans it alone
+- packages/domain/src/R6.crew-size.test.ts › R7 — any housekeeper, any cottage › R7: a lone reserve with one premium task (cottage 11) cleans it alone
+- packages/domain/src/R6.crew-size.test.ts › R7 — any housekeeper, any cottage › R7: a lone reserve with one stable task (cottage 3) cleans it alone
+- packages/domain/src/R6.crew-size.test.ts › R7 — any housekeeper, any cottage › R7: a lone stableFirst regular with one premium task (cottage 11) cleans it alone
+- packages/domain/src/R6.crew-size.test.ts › R7 — any housekeeper, any cottage › R7: a lone stableFirst regular with one stable task (cottage 3) cleans it alone
 
 ### R7a Stable first
 
@@ -333,6 +344,10 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 ### Invariant 3
 
 - packages/domain/src/R9-R10.assign-people.test.ts › R9 / R10 — properties › invariant 3 / R9: no housekeeper has more than one task per day
+
+### Invariant 4
+
+- packages/domain/src/R6.crew-size.test.ts › R6 / R7 — properties › invariant 4 / R6 / R7: without R8, every crew is exactly one housekeeper, stable and premium alike
 
 ### Invariant 5
 
