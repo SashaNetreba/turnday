@@ -2,15 +2,19 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import type { Booking, CleaningTask, Headcount, WeekPlan } from './index.js';
-import { addDays, deriveCleaningTasks, localDate, planWeek } from './index.js';
+import { addDays, deriveCleaningTasks, localDate, planWeek, scheduleWeek } from './index.js';
 import {
+  busyTeamWeekArb,
   headcountFor,
   lastStay,
+  lowerBoundForcedWeekArb,
   nextDayBoundaryScenarioArb,
   planningScenarioArb,
+  reserveLimitWeekArb,
   seedConfig,
   seedCottages,
   stay,
+  teamWeekScenarioArb,
   turnover,
 } from './test-fixtures.js';
 
@@ -166,6 +170,55 @@ describe('R10b — properties', () => {
             // of calling the reserve — so on a day with a reserve call, nothing staffed could have been deferred.
             const next = addDays(day.date, 1); // after the week's last day: the next week's first day (R5g)
             expect(staffed.filter((t) => fitsOn(t, next)).map((t) => t.cottageNumber)).toEqual([]);
+          }
+        },
+      ),
+    );
+  });
+
+  it('invariant 17 / R10b / R9a: after assignment, a reserve is called on a day only when every available regular under the weekly limit has a task that day', () => {
+    fc.assert(
+      fc.property(
+        fc.oneof(
+          lowerBoundForcedWeekArb,
+          busyTeamWeekArb,
+          teamWeekScenarioArb,
+          reserveLimitWeekArb,
+        ),
+        ({ week: w, housekeepers, availability, bookings }) => {
+          const s = scheduleWeek({
+            tasks: deriveCleaningTasks(bookings, cottages, w, config),
+            housekeepers,
+            availability,
+            week: w,
+            config,
+          });
+          // Oracle from the input, not from the schedule's own day loads.
+          const available = new Set(
+            availability.filter((a) => a.available).map((a) => `${a.housekeeperId} ${a.date}`),
+          );
+          const shifts = (id: string): number =>
+            s.assignments.filter((a) => a.housekeeperIds.includes(id)).length;
+          const reserveDays = new Set(
+            s.assignments.filter((a) => a.needsReserveCall).map((a) => a.task.plannedDate),
+          );
+          for (const day of reserveDays) {
+            const working = new Set(
+              s.assignments
+                .filter((a) => a.task.plannedDate === day)
+                .flatMap((a) => a.housekeeperIds),
+            );
+            const left = housekeepers
+              .filter(
+                (h) =>
+                  h.active &&
+                  !h.reserve &&
+                  available.has(`${h.id} ${day}`) &&
+                  !working.has(h.id) &&
+                  shifts(h.id) < 6, // R9a: a regular at the limit is not left
+              )
+              .map((h) => h.id);
+            expect(left, `reserve called on ${day}`).toEqual([]);
           }
         },
       ),

@@ -37,10 +37,10 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 | R7a Stable first | 14 | covered |
 | R8 Manual crew of 2 | 0 | **NOT COVERED** |
 | R9 One clean per housekeeper per day | 2 | covered |
-| R9a Weekly rest | 11 | covered |
+| R9a Weekly rest | 12 | covered |
 | R10 Unavailable days | 14 | covered |
 | R10a Shortfall | 11 | covered |
-| R10b Reserve | 13 | covered |
+| R10b Reserve | 14 | covered |
 | R11 Even distribution | 7 | covered |
 | R12 Weekend rotation | 1 | covered |
 | R13 Own assignment, today only | 0 | **NOT COVERED** |
@@ -67,7 +67,7 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 | 14 | 2 | covered |
 | 15 | 1 | covered |
 | 16 | 3 | covered |
-| 17 | 2 | covered |
+| 17 | 3 | covered |
 | 18 | 1 | covered |
 | 19 | 2 | covered |
 | 20 | 1 | covered |
@@ -263,6 +263,7 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 
 ### R9a Weekly rest
 
+- packages/domain/src/R10b.reserve.test.ts › R10b — properties › invariant 17 / R10b / R9a: after assignment, a reserve is called on a day only when every available regular under the weekly limit has a task that day
 - packages/domain/src/R5g.carry-over.test.ts › R5g — properties › invariant 1 / R9a / R5g: after assignment, over two chained weeks, every task is staffed, in shortfall or carried over, exactly once, and no day staffs more than its available people
 - packages/domain/src/R9a.weekly-limit.test.ts › R9a — properties › invariant 19 / R9a / R5d: after assignment, when a task that cannot be deferred goes to shortfall, no task that could be deferred was staffed that day
 - packages/domain/src/R9a.weekly-limit.test.ts › R9a — properties › invariant 20 / R9a: nobody has more than 6 shifts; on a WEEKLY_LIMIT day every free available regular has 6, and so does every free available reserve if the task cannot wait
@@ -308,6 +309,7 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 
 ### R10b Reserve
 
+- packages/domain/src/R10b.reserve.test.ts › R10b — properties › invariant 17 / R10b / R9a: after assignment, a reserve is called on a day only when every available regular under the weekly limit has a task that day
 - packages/domain/src/R10b.reserve.test.ts › R10b — properties › invariant 17 / R10b: a reserve is called only when every regular has a task, and only for tasks that cannot be deferred
 - packages/domain/src/R10b.reserve.test.ts › R10b — reserve › R10b / R5f: on Sunday with no regular, the reserve takes only the task that cannot wait (7); 2, 4, 8 are carried to Monday
 - packages/domain/src/R10b.reserve.test.ts › R10b — reserve › R10b / R5g: on the week’s last day a task that can be carried over is carried over, never given to a free reserve
@@ -407,6 +409,7 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 
 ### Invariant 17
 
+- packages/domain/src/R10b.reserve.test.ts › R10b — properties › invariant 17 / R10b / R9a: after assignment, a reserve is called on a day only when every available regular under the weekly limit has a task that day
 - packages/domain/src/R10b.reserve.test.ts › R10b — properties › invariant 17 / R10b: a reserve is called only when every regular has a task, and only for tasks that cannot be deferred
 - packages/domain/src/R7a.stable-first.test.ts › R7a — properties › invariant 17 / R10b / R7a: after assignment (R9a fallback, R7a swap) every assignment with needsReserveCall cleans a task that cannot wait on its planned day
 

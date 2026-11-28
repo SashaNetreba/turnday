@@ -760,6 +760,45 @@ const realisticFullDayWeekArb: fc.Arbitrary<TeamWeekScenario> = fc
   });
 
 /**
+ * Monday–Sunday weeks where R11's lower bound forces a regular who comes late in R11's order (invariant 17, R11): `n`
+ * regulars H0…H(n−1) (4 or 5) are available every day; H(n) is available only on Monday — 5 or 6 regulars, the
+ * resort's size. Monday has 1…n − 3 same-day turnovers (fewer places than available regulars, so R11 chooses);
+ * Tuesday to Sunday 1–2 a day. Every regular has at least one place day, so the smallest spread has L ≥ 1 and H(n),
+ * with Monday as their only place day, must work Monday — although by fewest shifts, then lowest id, they come after
+ * H0…H3. R0 (reserve) is available every day, R1 (if any) at random, so a place R11 leaves unfilled goes to a reserve.
+ */
+export const lowerBoundForcedWeekArb: fc.Arbitrary<TeamWeekScenario> = fc
+  .tuple(
+    fc.constantFrom(4, 5),
+    fc.integer({ min: 1, max: 2 }),
+    fc.integer({ min: 1, max: 2 }),
+    fc.array(fc.integer({ min: 1, max: 2 }), { minLength: 7, maxLength: 7 }),
+  )
+  .chain(([n, mondayTurnovers, nReserve, counts]) => {
+    const week: PlanningWeek = { start: propertyBase };
+    const monday = week.start;
+    const allWeek = Array.from({ length: n }, (_, i) => housekeeper(`H${String(i)}`));
+    const mondayOnly = housekeeper(`H${String(n)}`);
+    const reserves = Array.from({ length: nReserve }, (_, i) =>
+      housekeeper(`R${String(i)}`, { reserve: true }),
+    );
+    const housekeepers = [...allWeek, mondayOnly, ...reserves];
+    return teamAvailabilityArb(
+      week,
+      housekeepers.map((h) => h.id),
+    ).map((random) => ({
+      week,
+      housekeepers,
+      availability: random.map((a) => {
+        if (a.housekeeperId === mondayOnly.id) return { ...a, available: a.date === monday };
+        if (a.housekeeperId === 'R1') return a;
+        return { ...a, available: true }; // the all-week regulars and R0
+      }),
+      bookings: dailyTurnovers(week, [Math.min(mondayTurnovers, n - 3), ...counts.slice(1)]),
+    }));
+  });
+
+/**
  * Busy team weeks for deferral after assignment (invariant 9): small teams (1–4 regulars, 0–2 reserves), realistic
  * ones (5–6 regulars, 1–2 reserves — the resort has 5 + 1), each with up to 45 departures in the week, and realistic
  * weeks with full 6-place days (`realisticFullDayWeekArb`) — so days are often full (every available regular has a
