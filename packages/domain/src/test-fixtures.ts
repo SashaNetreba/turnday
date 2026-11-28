@@ -799,6 +799,45 @@ export const lowerBoundForcedWeekArb: fc.Arbitrary<TeamWeekScenario> = fc
   });
 
 /**
+ * Monday–Sunday weeks where Sunday's reserve calls compete (R9a, R10b, R5d): `n` regulars (1, or 5 for the resort's
+ * size) are available every day and clean n turnovers a day Monday to Saturday — 6 shifts each, so on Sunday every
+ * regular place day planning fills is left unfilled (R9a fallback). Sunday: n + 1 to n + 3 other cottages turn over
+ * with check-ins 12:00–16:00 (none can wait), so day planning also calls reserves; 1–2 reserves, available every day —
+ * fewer than the tasks, so the R5d order of the reserve calls decides who is cleaned.
+ */
+export const reserveOrderWeekArb: fc.Arbitrary<TeamWeekScenario> = fc
+  .tuple(
+    fc.constantFrom(1, 5),
+    fc.integer({ min: 1, max: 2 }),
+    fc.integer({ min: 1, max: 3 }), // Sunday: n + extra turnovers
+    fc.array(fc.integer({ min: 0, max: 16 }), { minLength: 8, maxLength: 8 }), // check-in 12:00 + step × 15 min
+  )
+  .chain(([n, nReserve, extra, steps]) => {
+    const week: PlanningWeek = { start: propertyBase };
+    const sunday = addDays(week.start, 6);
+    const housekeepers = [
+      ...Array.from({ length: n }, (_, i) => housekeeper(`H${String(i)}`)),
+      ...Array.from({ length: nReserve }, (_, i) =>
+        housekeeper(`R${String(i)}`, { reserve: true }),
+      ),
+    ];
+    const sundayTurnovers = steps
+      .slice(0, n + extra) // at most 8, so cottages n + 1 … n + 8 ≤ 13 exist
+      .flatMap((step, k) =>
+        departure(schedulableCottages[n + k] ?? 1, sunday, sunday, hhmm(12 * 60 + step * 15)),
+      );
+    return fc.constant({
+      week,
+      housekeepers,
+      availability: availableAllWeek(
+        week,
+        housekeepers.map((h) => h.id),
+      ),
+      bookings: [...dailyTurnovers(week, [n, n, n, n, n, n, 0]), ...sundayTurnovers],
+    });
+  });
+
+/**
  * Busy team weeks for deferral after assignment (invariant 9): small teams (1–4 regulars, 0–2 reserves), realistic
  * ones (5–6 regulars, 1–2 reserves — the resort has 5 + 1), each with up to 45 departures in the week, and realistic
  * weeks with full 6-place days (`realisticFullDayWeekArb`) — so days are often full (every available regular has a

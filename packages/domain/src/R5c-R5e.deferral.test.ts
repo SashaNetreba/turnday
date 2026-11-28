@@ -2,17 +2,22 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import type { Booking, CleaningTask, Headcount, PlanningWeek, WeekPlan } from './index.js';
-import { addDays, deriveCleaningTasks, localDate, planWeek } from './index.js';
+import { addDays, deriveCleaningTasks, localDate, planWeek, scheduleWeek } from './index.js';
 import {
+  busyTeamWeekArb,
   canWaitUntilMonday,
   headcountFor,
   isWeekendDay,
   lastStay,
+  limitMixedGroupWeekArb,
   nextDayBoundaryScenarioArb,
   planningScenarioArb,
+  reserveLimitWeekArb,
+  reserveOrderWeekArb,
   seedConfig,
   seedCottages,
   stay,
+  teamWeekScenarioArb,
   turnover,
 } from './test-fixtures.js';
 
@@ -290,6 +295,73 @@ describe('R5c–R5e — properties', () => {
               .filter((t) => t.plannedDate === day && fitsOn(t, next))
               .map((t) => t.cottageNumber);
             expect(deferrableStaffed).toEqual([]);
+          }
+        },
+      ),
+    );
+  });
+
+  it('R5d / R9a / R10b: after assignment, of two tasks in the same R5d group needed on a day, one that got a housekeeper never comes after one that did not in R5d order', () => {
+    /** R5c test oracle: the task can still be finished on `day` (no deadline, or workdayStart + estimate ≤ deadline). */
+    const fitsOn = (t: CleaningTask, day: string): boolean =>
+      t.deadline === undefined ||
+      minutes(`${day}T${config.workdayStart}`, t.deadline) >= t.estimatedMinutes;
+    /** R5d order within a group, from the rule text: deadline earliest first, none last; cottage; departure date. */
+    const before = (a: CleaningTask, b: CleaningTask): boolean => {
+      if (a.deadline !== b.deadline) {
+        if (a.deadline === undefined) return false;
+        if (b.deadline === undefined) return true;
+        return a.deadline < b.deadline;
+      }
+      if (a.cottageNumber !== b.cottageNumber) return a.cottageNumber < b.cottageNumber;
+      return a.departureDate < b.departureDate;
+    };
+    const FAR = '9999-12-31';
+
+    fc.assert(
+      fc.property(
+        fc.oneof(
+          reserveOrderWeekArb,
+          teamWeekScenarioArb,
+          busyTeamWeekArb,
+          reserveLimitWeekArb,
+          limitMixedGroupWeekArb,
+        ),
+        ({ week: w, housekeepers, availability, bookings }) => {
+          const tasks = deriveCleaningTasks(bookings, cottages, w, config);
+          const s = scheduleWeek({ tasks, housekeepers, availability, week: w, config });
+          // The last day each task was a candidate (R5c, R5e): staffed, short or carried over.
+          const outcome = new Map<string, string>();
+          for (const a of s.assignments) outcome.set(key(a.task), a.task.plannedDate);
+          for (const x of s.shortfall)
+            outcome.set(
+              key(x.task),
+              x.reason === 'NO_STAFF' ? (x.lastPossibleDate ?? FAR) : x.task.plannedDate,
+            );
+          for (const t of s.carriedOver) outcome.set(key(t), FAR);
+          const lastDay = addDays(w.start, 6);
+
+          for (let d = w.start; d <= lastDay; d = addDays(d, 1)) {
+            const next = addDays(d, 1); // after the week's last day: the next week's first day (R5g)
+            const staffedToday = new Set(
+              s.assignments.filter((a) => a.task.plannedDate === d).map((a) => key(a.task)),
+            );
+            const needed = tasks.filter(
+              (t) =>
+                t.departureDate <= d &&
+                (outcome.get(key(t)) ?? FAR) >= d &&
+                !(isWeekendDay(d) && canWaitUntilMonday(t, d, config)), // R5f
+            );
+            const got = needed.filter((t) => staffedToday.has(key(t)));
+            const notGot = needed.filter((t) => !staffedToday.has(key(t)));
+            for (const a of got)
+              for (const b of notGot) {
+                if (fitsOn(a, next) !== fitsOn(b, next)) continue; // different R5d groups
+                expect(
+                  before(b, a),
+                  `${d}: ${key(a)} got a housekeeper, ${key(b)} did not, but comes first in R5d order`,
+                ).toBe(false);
+              }
           }
         },
       ),

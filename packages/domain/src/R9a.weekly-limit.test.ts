@@ -95,6 +95,29 @@ describe('R9a — weekly rest', () => {
     expect(s.shortfall).toEqual([]);
   });
 
+  it('R9a / R5d: the day’s reserve calls go in R5d order — A at 6 shifts, one reserve R; Sunday 1 (next guest 13:00) and 2 (16:00) both cannot wait → R cleans 1, 2 is WEEKLY_LIMIT', () => {
+    // A, the only regular, cleans 3–8 Monday to Saturday → 6 shifts. Sunday: 1 and 2 turn over (arrivals 13:00 and
+    // 16:00), neither can wait until Monday. R5d: 1 (earlier deadline) before 2. Day planning gives A's place to 1 and
+    // calls R for 2; R11 leaves A's place unfilled (R9a). R9a: the day's reserve calls go in R5d order, so R cleans 1
+    // and 2 has no reserve left → WEEKLY_LIMIT.
+    const s = schedule(
+      [
+        ...[3, 4, 5, 6, 7, 8].flatMap((c, d) => turnover(c, days[d] ?? '')),
+        ...stay(1, SUN, SUN, '13:00'),
+        ...stay(2, SUN, SUN, '16:00'),
+      ],
+      [housekeeper('A'), housekeeper('R', { reserve: true })],
+    );
+
+    expect(
+      s.assignments
+        .filter((a) => a.task.plannedDate === SUN)
+        .map((a) => [a.task.cottageNumber, a.housekeeperIds]),
+    ).toEqual([[1, ['R']]]);
+    expect(s.shortfall.map((x) => [x.task.cottageNumber, x.reason])).toEqual([[2, 'WEEKLY_LIMIT']]);
+    expect(s.days.find((d) => d.date === SUN)).toMatchObject({ reserveCalls: 1 });
+  });
+
   it('R9a: a reserve with 6 shifts is not called again — no regulars, R the only reserve, a turnover every day → Sunday’s cottage 7 is WEEKLY_LIMIT', () => {
     const s = schedule(
       [...mondayToSaturday(), ...turnover(7, SUN)],

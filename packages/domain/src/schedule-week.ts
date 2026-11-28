@@ -10,7 +10,7 @@ import { deriveHeadcount } from './derive-headcount.js';
 import { chooseRegulars, MAX_SHIFTS } from './even-distribution.js';
 import type { Housekeeper } from './housekeeper.js';
 import { addDays } from './local-date.js';
-import { fitsOn, planDays, type Shortfall, type WeekPlan } from './plan-week.js';
+import { byPriorityOn, fitsOn, planDays, type Shortfall, type WeekPlan } from './plan-week.js';
 import { DAYS_IN_PLANNING_WEEK, lastDayOf, type PlanningWeek } from './planning-week.js';
 import type { SchedulingConfig } from './scheduling-config.js';
 import { weekendAlternatives, type WeekendAlternative } from './weekend-alternative.js';
@@ -127,9 +127,10 @@ export function assignPeople({
       return true;
     };
     // R9a: a regular place the 6-shift limit left unfilled — the tasks last in R5d order lose it. A task that cannot
-    // wait goes to a reserve; otherwise, or with no reserve left, it is a WEEKLY_LIMIT shortfall.
+    // wait goes to a reserve; otherwise, or with no reserve left, it is a WEEKLY_LIMIT shortfall. The day's reserve
+    // calls — day planning's and this fallback — are made in R5d order (the earlier deadline gets the reserve).
     const fallback = regular.unstaffed.filter(cannotWait);
-    for (const task of [...byReserve, ...fallback]) {
+    for (const task of [...byReserve, ...fallback].sort(byPriorityOn(next, config))) {
       if (!callReserves(task)) weeklyLimit.push({ task, reason: 'WEEKLY_LIMIT' });
     }
     for (const task of regular.unstaffed.filter((t) => !cannotWait(t))) {

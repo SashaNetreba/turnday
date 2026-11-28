@@ -27,7 +27,7 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 | R5a Late checkout / early check-in | 17 | covered |
 | R5b At risk | 6 | covered |
 | R5c Deferral | 10 | covered |
-| R5d Priority | 8 | covered |
+| R5d Priority | 10 | covered |
 | R5e Deferred tasks on the new day | 1 | covered |
 | R5f Weekend | 12 | covered |
 | R5g Carry-over | 11 | covered |
@@ -37,10 +37,10 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 | R7a Stable first | 14 | covered |
 | R8 Manual crew of 2 | 0 | **NOT COVERED** |
 | R9 One clean per housekeeper per day | 2 | covered |
-| R9a Weekly rest | 12 | covered |
+| R9a Weekly rest | 14 | covered |
 | R10 Unavailable days | 14 | covered |
 | R10a Shortfall | 11 | covered |
-| R10b Reserve | 14 | covered |
+| R10b Reserve | 15 | covered |
 | R11 Even distribution | 7 | covered |
 | R12 Weekend rotation | 1 | covered |
 | R13 Own assignment, today only | 0 | **NOT COVERED** |
@@ -171,6 +171,7 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 
 ### R5d Priority
 
+- packages/domain/src/R5c-R5e.deferral.test.ts › R5c–R5e — properties › R5d / R9a / R10b: after assignment, of two tasks in the same R5d group needed on a day, one that got a housekeeper never comes after one that did not in R5d order
 - packages/domain/src/R5c-R5e.deferral.test.ts › R5c–R5e — properties › invariant 19 / R5d: when a task that cannot be deferred goes to shortfall, no task that could be deferred was staffed that day
 - packages/domain/src/R5c-R5e.deferral.test.ts › R5c–R5e — properties › invariant 7 / R5d: the same tasks in any order give the same plan
 - packages/domain/src/R5c-R5e.deferral.test.ts › R5d — priority › R5d: a task that cannot be deferred is staffed before one that can, even with a later deadline
@@ -179,6 +180,7 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 - packages/domain/src/R9a.weekly-limit.test.ts › R9a — properties › invariant 19 / R9a / R5d: after assignment, when a task that cannot be deferred goes to shortfall, no task that could be deferred was staffed that day
 - packages/domain/src/R9a.weekly-limit.test.ts › R9a — properties › invariant 9 / R5d / R9a: after assignment, a task is deferred only past days where every available regular has a task or 6 shifts, or weekend days it could wait through; never with a same-day arrival
 - packages/domain/src/R9a.weekly-limit.test.ts › R9a — weekly rest › R9a / R5d: in a week from Tuesday, when the limit leaves one of two Monday places unfilled, the task that can wait loses it, not the premium that cannot
+- packages/domain/src/R9a.weekly-limit.test.ts › R9a — weekly rest › R9a / R5d: the day’s reserve calls go in R5d order — A at 6 shifts, one reserve R; Sunday 1 (next guest 13:00) and 2 (16:00) both cannot wait → R cleans 1, 2 is WEEKLY_LIMIT
 
 ### R5e Deferred tasks on the new day
 
@@ -265,12 +267,14 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 ### R9a Weekly rest
 
 - packages/domain/src/R10b.reserve.test.ts › R10b — properties › invariant 17 / R10b / R9a: after assignment, a reserve is called on a day only when every available regular under the weekly limit has a task that day
+- packages/domain/src/R5c-R5e.deferral.test.ts › R5c–R5e — properties › R5d / R9a / R10b: after assignment, of two tasks in the same R5d group needed on a day, one that got a housekeeper never comes after one that did not in R5d order
 - packages/domain/src/R5g.carry-over.test.ts › R5g — properties › invariant 1 / R9a / R5g: after assignment, over two chained weeks, every task is staffed, in shortfall or carried over, exactly once, and no day staffs more than its available people
 - packages/domain/src/R9a.weekly-limit.test.ts › R9a — properties › invariant 19 / R9a / R5d: after assignment, when a task that cannot be deferred goes to shortfall, no task that could be deferred was staffed that day
 - packages/domain/src/R9a.weekly-limit.test.ts › R9a — properties › invariant 20 / R9a: nobody has more than 6 shifts; on a WEEKLY_LIMIT day every free available regular has 6, and so does every free available reserve if the task cannot wait
 - packages/domain/src/R9a.weekly-limit.test.ts › R9a — properties › invariant 23 / R9a: in a week starting on Monday, WEEKLY_LIMIT happens only on Sunday and only for a task that cannot wait
 - packages/domain/src/R9a.weekly-limit.test.ts › R9a — properties › invariant 9 / R5d / R9a: after assignment, a task is deferred only past days where every available regular has a task or 6 shifts, or weekend days it could wait through; never with a same-day arrival
 - packages/domain/src/R9a.weekly-limit.test.ts › R9a — weekly rest › R9a / R5d: in a week from Tuesday, when the limit leaves one of two Monday places unfilled, the task that can wait loses it, not the premium that cannot
+- packages/domain/src/R9a.weekly-limit.test.ts › R9a — weekly rest › R9a / R5d: the day’s reserve calls go in R5d order — A at 6 shifts, one reserve R; Sunday 1 (next guest 13:00) and 2 (16:00) both cannot wait → R cleans 1, 2 is WEEKLY_LIMIT
 - packages/domain/src/R9a.weekly-limit.test.ts › R9a — weekly rest › R9a: A is the only regular; cottages 1–6 turn over Monday to Saturday → A has 6 shifts; Sunday’s cottage 7 is a WEEKLY_LIMIT shortfall
 - packages/domain/src/R9a.weekly-limit.test.ts › R9a — weekly rest › R9a: a reserve with 6 shifts is not called again — no regulars, R the only reserve, a turnover every day → Sunday’s cottage 7 is WEEKLY_LIMIT
 - packages/domain/src/R9a.weekly-limit.test.ts › R9a — weekly rest › R9a: in a week from Tuesday, a task that can wait and loses its regular place on the last day (Monday) is WEEKLY_LIMIT — the free reserve is not called
@@ -320,6 +324,7 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 - packages/domain/src/R10b.reserve.test.ts › R10b — reserve › R10b: with no reserve available, the task that cannot wait goes to shortfall
 - packages/domain/src/R11-R12.even-distribution.test.ts › R11 / R12 — properties › invariant 7 / R10 / R10b: shuffling the order of the availability entries does not change the schedule
 - packages/domain/src/R11-R12.even-distribution.test.ts › R11 / R12 — properties › invariant 7 / R11 / R10b: shuffling the order of the housekeepers in the input does not change the schedule
+- packages/domain/src/R5c-R5e.deferral.test.ts › R5c–R5e — properties › R5d / R9a / R10b: after assignment, of two tasks in the same R5d group needed on a day, one that got a housekeeper never comes after one that did not in R5d order
 - packages/domain/src/R7a.stable-first.test.ts › R7a — properties › invariant 17 / R10b / R7a: after assignment (R9a fallback, R7a swap) every assignment with needsReserveCall cleans a task that cannot wait on its planned day
 - packages/domain/src/R9a.weekly-limit.test.ts › R10b — properties › invariant 26 / R10b: needsReserveCall ⇔ the crew includes a reserve; a day’s reserveCalls counts those assignments
 - packages/domain/src/R9a.weekly-limit.test.ts › R10b — which reserve is called › R10b: six same-day turnovers on Monday and five regulars → only the reserve’s assignment (cottage 6) has needsReserveCall
