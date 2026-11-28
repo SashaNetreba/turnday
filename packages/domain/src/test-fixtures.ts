@@ -626,6 +626,65 @@ const teamArb = (
       }));
   });
 
+/** Two chained planning weeks for one team: the bookings span both weeks; availability is given per week. */
+export interface TwoWeekTeamScenario {
+  readonly housekeepers: Housekeeper[];
+  readonly bookings: Booking[];
+  readonly weeks: readonly { readonly week: PlanningWeek; readonly availability: Availability[] }[];
+}
+
+/**
+ * Two chained weeks (any start) for the assignment step over the week boundary (R5g, invariant 1). Teams: mostly
+ * small (1–4 regulars, 0–2 reserves), so short days are common; one in four realistic (5–6 regulars, 1–2 reserves —
+ * the resort has 5 + 1). Random availability in each week, up to 25 departures over both weeks with week 1's last day
+ * weighted up and the next guest the same day, 1–3 days later or never — so week 1 often carries tasks into week 2.
+ */
+export const twoWeekTeamArb: fc.Arbitrary<TwoWeekTeamScenario> = weekArb.chain((w1) =>
+  fc
+    .oneof(
+      {
+        weight: 3,
+        arbitrary: fc.tuple(fc.integer({ min: 1, max: 4 }), fc.integer({ min: 0, max: 2 })),
+      },
+      {
+        weight: 1,
+        arbitrary: fc.tuple(fc.integer({ min: 5, max: 6 }), fc.integer({ min: 1, max: 2 })),
+      },
+    )
+    .chain(([nRegular, nReserve]) => {
+      const w2: PlanningWeek = { start: addDays(w1.start, 7) };
+      const housekeepers = [
+        ...Array.from({ length: nRegular }, (_, i) => housekeeper(`H${String(i)}`)),
+        ...Array.from({ length: nReserve }, (_, i) =>
+          housekeeper(`R${String(i)}`, { reserve: true }),
+        ),
+      ];
+      const ids = housekeepers.map((h) => h.id);
+      const departures = fc.array(
+        fc.record({
+          cottage: teamCottageArb,
+          outOffset: fc.oneof(fc.integer({ min: 0, max: 13 }), fc.constant(6)), // 6 = week 1's last day
+          next: fc.oneof(
+            fc.constant<'SAME_DAY'>('SAME_DAY'),
+            fc.constant<'NONE'>('NONE'),
+            fc.integer({ min: 1, max: 3 }),
+          ),
+        }),
+        { maxLength: 25 },
+      );
+      return fc
+        .tuple(teamAvailabilityArb(w1, ids), teamAvailabilityArb(w2, ids), departures)
+        .map(([a1, a2, deps]) => ({
+          housekeepers,
+          bookings: teamBookings(w1, deps),
+          weeks: [
+            { week: w1, availability: a1 },
+            { week: w2, availability: a2 },
+          ],
+        }));
+    }),
+);
+
 /**
  * Team weeks for the assignment properties: (a) broad — 1–8 regulars, 0–2 reserves, up to 25 departures, any week
  * start; (b) reserve-heavy — 1–2 regulars, 2 reserves, so days run out of regulars and reserves get called.

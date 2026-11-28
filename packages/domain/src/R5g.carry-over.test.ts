@@ -2,7 +2,14 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import type { Booking, CleaningTask, Headcount, PlanningWeek, WeekPlan } from './index.js';
-import { addDays, deriveCleaningTasks, localDate, planWeek } from './index.js';
+import {
+  addDays,
+  daysOf,
+  deriveCleaningTasks,
+  localDate,
+  planWeek,
+  scheduleWeek,
+} from './index.js';
 import {
   bookingArb,
   headcountArb,
@@ -12,6 +19,7 @@ import {
   seedCottages,
   stay,
   turnover,
+  twoWeekTeamArb,
   weekArb,
   weekBoundaryTwoWeekScenarioArb,
 } from './test-fixtures.js';
@@ -212,6 +220,52 @@ describe('R5g — properties', () => {
           }
         },
       ),
+    );
+  });
+
+  it('invariant 1 / R9a / R5g: after assignment, over two chained weeks, every task is staffed, in shortfall or carried over, exactly once, and no day staffs more than its available people', () => {
+    fc.assert(
+      fc.property(twoWeekTeamArb, ({ housekeepers, bookings, weeks }) => {
+        let carriedIn: CleaningTask[] = [];
+        for (const { week: w, availability } of weeks) {
+          const tasks = deriveCleaningTasks(bookings, cottages, w, config);
+          const s = scheduleWeek({
+            tasks,
+            housekeepers,
+            availability,
+            week: w,
+            config,
+            carriedOver: carriedIn,
+          });
+
+          // Exactly once: staffed, shortfall (NO_STAFF, DEADLINE_PASSED, WEEKLY_LIMIT) or carried over.
+          const placed = [...s.tasks, ...s.shortfall.map((x) => x.task), ...s.carriedOver];
+          expect(placed.map(key).sort(), w.start).toEqual([...tasks, ...carriedIn].map(key).sort());
+
+          // Staffed = has a crew (§3 Assignment), on its plannedDate: one assignment per staffed task.
+          const onDay = (t: CleaningTask): string => `${key(t)} on ${t.plannedDate}`;
+          expect(s.assignments.map((a) => onDay(a.task)).sort(), w.start).toEqual(
+            s.tasks.map(onDay).sort(),
+          );
+
+          // Capacity, counted from the availability input — not from the schedule's own day loads.
+          const available = new Set(
+            availability.filter((a) => a.available).map((a) => `${a.housekeeperId} ${a.date}`),
+          );
+          for (const date of daysOf(w)) {
+            const people = housekeepers.filter((h) => h.active && available.has(`${h.id} ${date}`));
+            const crew = s.assignments
+              .filter((a) => a.task.plannedDate === date)
+              .reduce((sum, a) => sum + a.task.requiredCrewSize, 0);
+            expect(crew, date).toBeLessThanOrEqual(people.length);
+            expect(s.days.find((d) => d.date === date)?.reserveCalls, date).toBeLessThanOrEqual(
+              people.filter((h) => h.reserve).length,
+            );
+          }
+
+          carriedIn = [...s.carriedOver];
+        }
+      }),
     );
   });
 });
