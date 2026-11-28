@@ -58,6 +58,10 @@ Hard rules:
 
 - Never offer to push. After the last commit, prepare the PR text with a "Known gaps" section. Claim only what
   happened: "each feat commit had a red run", not "each commit".
+- Known gaps are only for what can't be done in this branch: the feature isn't built yet, the work is on a separate
+  agreed card, or it needs the owner's decision. For anything else, fix it now. When a plan says "no test" or "Known
+  gap", name the reason from this list, and propose the test or fix in the same message. Every Known gap names where
+  and when it will be closed.
 
 ## Privacy — non-negotiable
 
