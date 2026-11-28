@@ -1,6 +1,9 @@
 # Domain Model — Housekeeping Scheduler
 
-> Status: **v0.7 — implemented** (R1–R12 except R8) · Owner: Oleksandra Netreba
+> Status: **v0.8 — implemented** (R1–R12 except R8) · Owner: Oleksandra Netreba
+> v0.8 (TURN-40): invariant 15 includes `deadline`; invariant 16 covers carried-over tasks (R5g); R9a — the day's
+> reserve calls, from day planning and the fallback, in R5d order; new invariant 27 (R5d after assignment);
+> `DEADLINE_PASSED` shortfalls ordered by deadline, cottage, departure date (R5g, invariant 7).
 > This document describes the business domain independently of any framework, database or UI.
 > The rules live in `packages/domain`. Which rules and invariants have tests, and which do not yet
 > (R8, R13–R15 are not built), is listed in the generated [traceability matrix](traceability.md).
@@ -279,8 +282,9 @@ TimeEntry                     # R13–R15, not built yet
   Planning accepts the previous week's `carriedOver` as input; carried tasks are
   candidates from the week's first day and ordered by R5d with the others. A carried task that can no longer be
   finished on the week's first day (`start + workdayStart + estimatedMinutes > deadline`) goes to shortfall with reason
-  `DEADLINE_PASSED`. A carried task must have departed before the week starts, and two carried tasks for the same
-  cottage and departure date are not allowed (invariant 11); otherwise the input is invalid.
+  `DEADLINE_PASSED`. `DEADLINE_PASSED` shortfalls are listed by deadline, earliest first; ties by lowest cottage
+  number, then departure date. A carried task must have departed before the week starts, and two carried tasks for
+  the same cottage and departure date are not allowed (invariant 11); otherwise the input is invalid.
 - **R5h. Weekend alternative.** The plan stays as it is: a task that can wait may still be deferred onto Saturday or
   Sunday (R5c, R5f). But when a task that was **deferred** is planned on a Saturday or Sunday, and a reserve
   housekeeper was **free** on a weekday from its departure date up to the day before its planned date (within the
@@ -469,7 +473,7 @@ For any randomly generated week of bookings and availability, the generated sche
 4. Without a manual override (R8), every task's crew is exactly one housekeeper, whatever the cottage type (R7).
 5. No task exists for a non-schedulable or non-existent cottage.
 6. Regenerating the schedule keeps all manual overrides.
-7. Generation is deterministic: same input → same schedule.
+7. Generation is deterministic: same input → same schedule, including the order of the shortfall report.
 8. No task is planned after its deadline; a task that cannot meet it appears in the shortfall/at-risk report.
 9. A task is deferred only if, on every day from its `departureDate` up to the day before its `plannedDate`, either
    no **regular** housekeeper was left for it (R5d) or it was a weekend day the task could wait through (R5f). A task with a
@@ -513,6 +517,8 @@ For any randomly generated week of bookings and availability, the generated sche
     the manager accepts all of them). The schedule is the same with or without alternatives (R5h).
 26. `needsReserveCall` ⇔ the crew includes a reserve; a day's `reserveCalls` = that day's assignments with
     `needsReserveCall` (R10b).
+27. Within one R5d group on a day, a task that got a housekeeper never comes after one that did not, in R5d order
+    (R5d, R9a, R10b).
 
 ---
 

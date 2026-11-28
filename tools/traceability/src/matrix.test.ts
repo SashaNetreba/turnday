@@ -96,14 +96,14 @@ describe('parseDomainModel', () => {
     expect(() => parseDomainModel('# nothing here')).toThrow(/Business rules/);
   });
 
-  it('parses the real docs/domain-model.md: R5a–R5e, R15 and invariants 1–26 (4a was removed with PAIR_ONLY)', () => {
+  it('parses the real docs/domain-model.md: R5a–R5e, R15 and invariants 1–27 (4a was removed with PAIR_ONLY)', () => {
     const real = parseDomainModel(
       readFileSync(new URL('../../../docs/domain-model.md', import.meta.url), 'utf8'),
     );
     expect(real.rules).toEqual(
       expect.arrayContaining(['R1', 'R5', 'R5a', 'R5b', 'R5c', 'R5d', 'R5e', 'R15']),
     );
-    const invariants = Array.from({ length: 26 }, (_, i) => String(i + 1)); // '1'..'26'
+    const invariants = Array.from({ length: 27 }, (_, i) => String(i + 1)); // '1'..'27'
     expect(real.invariants).toEqual(expect.arrayContaining(invariants));
     expect(real.invariants).not.toContain('4a');
     expect(real.invariants).toHaveLength(invariants.length); // no duplicates or extras

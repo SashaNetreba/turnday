@@ -301,7 +301,7 @@ describe('R5c–R5e — properties', () => {
     );
   });
 
-  it('R5d / R9a / R10b: after assignment, of two tasks in the same R5d group needed on a day, one that got a housekeeper never comes after one that did not in R5d order', () => {
+  it('invariant 27 / R5d / R9a / R10b: after assignment, of two tasks in the same R5d group needed on a day, one that got a housekeeper never comes after one that did not in R5d order', () => {
     /** R5c test oracle: the task can still be finished on `day` (no deadline, or workdayStart + estimate ≤ deadline). */
     const fitsOn = (t: CleaningTask, day: string): boolean =>
       t.deadline === undefined ||
