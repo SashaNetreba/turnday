@@ -29,8 +29,8 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 | R5c Deferral | 10 | covered |
 | R5d Priority | 8 | covered |
 | R5e Deferred tasks on the new day | 1 | covered |
-| R5f Weekend | 10 | covered |
-| R5g Carry-over | 10 | covered |
+| R5f Weekend | 12 | covered |
+| R5g Carry-over | 11 | covered |
 | R5h Weekend alternative | 7 | covered |
 | R6 Default crew size | 3 | covered |
 | R7 Any housekeeper, any cottage | 7 | covered |
@@ -66,7 +66,7 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 | 13 | 2 | covered |
 | 14 | 2 | covered |
 | 15 | 1 | covered |
-| 16 | 1 | covered |
+| 16 | 3 | covered |
 | 17 | 2 | covered |
 | 18 | 1 | covered |
 | 19 | 2 | covered |
@@ -187,7 +187,9 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 ### R5f Weekend
 
 - packages/domain/src/R10b.reserve.test.ts › R10b — reserve › R10b / R5f: on Sunday with no regular, the reserve takes only the task that cannot wait (7); 2, 4, 8 are carried to Monday
+- packages/domain/src/R5f.weekend.test.ts › R5f — properties › invariant 16 / R5f / R5g: over two chained weeks, a carried-in task that can wait until Monday is not staffed on the next week’s Saturday or Sunday
 - packages/domain/src/R5f.weekend.test.ts › R5f — properties › invariant 16 / R5f: a task is planned on a Saturday or Sunday only if it cannot wait until the following Monday
+- packages/domain/src/R5f.weekend.test.ts › R5f — properties › invariant 16 / R5f: after assignment, a task is scheduled on a Saturday or Sunday only if it cannot wait until the following Monday, and every planned date is the one day planning chose
 - packages/domain/src/R5f.weekend.test.ts › R5f — weekend › R5f: Monday check-in 14:00 — 14:30 > 14:00, so the task cannot wait and is cleaned on Sunday
 - packages/domain/src/R5f.weekend.test.ts › R5f — weekend › R5f: Monday check-in 14:30 — 10:00 + 4:30 = 14:30 fits, so the task waits until Monday although Sunday has a free housekeeper
 - packages/domain/src/R5f.weekend.test.ts › R5f — weekend › R5f: a Sunday task that cannot wait goes to shortfall when nobody works on Sunday, not carried over
@@ -200,6 +202,7 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 ### R5g Carry-over
 
 - packages/domain/src/R10b.reserve.test.ts › R10b — reserve › R10b / R5g: on the week’s last day a task that can be carried over is carried over, never given to a free reserve
+- packages/domain/src/R5f.weekend.test.ts › R5f — properties › invariant 16 / R5f / R5g: over two chained weeks, a carried-in task that can wait until Monday is not staffed on the next week’s Saturday or Sunday
 - packages/domain/src/R5g.carry-over.test.ts › R5g — carry-over › R5g: a carried task that can no longer be finished on the first day goes to shortfall as DEADLINE_PASSED
 - packages/domain/src/R5g.carry-over.test.ts › R5g — carry-over › R5g: a carried task that departs on or after the first day of the week is rejected as invalid input
 - packages/domain/src/R5g.carry-over.test.ts › R5g — carry-over › R5g: a carried-over task's tight / at-risk flags are recalculated for the next week's first day
@@ -395,7 +398,9 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 
 ### Invariant 16
 
+- packages/domain/src/R5f.weekend.test.ts › R5f — properties › invariant 16 / R5f / R5g: over two chained weeks, a carried-in task that can wait until Monday is not staffed on the next week’s Saturday or Sunday
 - packages/domain/src/R5f.weekend.test.ts › R5f — properties › invariant 16 / R5f: a task is planned on a Saturday or Sunday only if it cannot wait until the following Monday
+- packages/domain/src/R5f.weekend.test.ts › R5f — properties › invariant 16 / R5f: after assignment, a task is scheduled on a Saturday or Sunday only if it cannot wait until the following Monday, and every planned date is the one day planning chose
 
 ### Invariant 17
 

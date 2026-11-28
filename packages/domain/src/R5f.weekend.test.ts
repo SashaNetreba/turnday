@@ -2,8 +2,15 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import type { Booking, CleaningTask, Headcount, WeekPlan } from './index.js';
-import { deriveCleaningTasks, localDate, planWeek } from './index.js';
 import {
+  deriveCleaningTasks,
+  deriveHeadcount,
+  localDate,
+  planWeek,
+  scheduleWeek,
+} from './index.js';
+import {
+  busyTeamWeekArb,
   canWaitUntilMonday,
   headcountFor,
   isWeekendDay,
@@ -12,7 +19,10 @@ import {
   seedConfig,
   seedCottages,
   stay,
+  teamWeekScenarioArb,
   turnover,
+  twoWeekTeamArb,
+  weekendDeferralWeekArb,
 } from './test-fixtures.js';
 
 const cottages = seedCottages();
@@ -151,6 +161,75 @@ describe('R5f — properties', () => {
         const p = planWeek({ tasks, headcount, week: w, config });
         for (const t of p.tasks.filter((x) => isWeekendDay(x.plannedDate))) {
           expect(canWaitUntilMonday(t, t.plannedDate, config)).toBe(false);
+        }
+      }),
+    );
+  });
+
+  it('invariant 16 / R5f: after assignment, a task is scheduled on a Saturday or Sunday only if it cannot wait until the following Monday, and every planned date is the one day planning chose', () => {
+    const key = (t: CleaningTask): string => `${String(t.cottageNumber)}@${t.departureDate}`;
+    fc.assert(
+      fc.property(
+        fc.oneof(busyTeamWeekArb, teamWeekScenarioArb, weekendDeferralWeekArb),
+        ({ week: w, housekeepers, availability, bookings }) => {
+          const tasks = deriveCleaningTasks(bookings, cottages, w, config);
+          const s = scheduleWeek({ tasks, housekeepers, availability, week: w, config });
+          const staffed = [...s.tasks, ...s.assignments.map((a) => a.task)];
+          // Carried-over tasks are planned on the next week's first day, whatever weekday (R5g): check (2) only.
+          const scheduled = [...staffed, ...s.carriedOver];
+
+          // R5f, independent oracle: weekend only for tasks that cannot wait until Monday.
+          for (const t of staffed.filter((x) => isWeekendDay(x.plannedDate)))
+            expect(
+              canWaitUntilMonday(t, t.plannedDate, config),
+              `${key(t)} on ${t.plannedDate}`,
+            ).toBe(false);
+
+          // Assignment never moves a task: its planned date is day planning's, from the same headcount (R10).
+          const p = planWeek({
+            tasks,
+            headcount: deriveHeadcount({ housekeepers, availability, week: w }),
+            week: w,
+            config,
+          });
+          const planned = new Map(
+            [...p.tasks, ...p.carriedOver].map((t) => [key(t), t.plannedDate]),
+          );
+          for (const t of scheduled)
+            expect(t.plannedDate, `planned date of ${key(t)}`).toBe(planned.get(key(t)));
+        },
+      ),
+    );
+  });
+
+  it('invariant 16 / R5f / R5g: over two chained weeks, a carried-in task that can wait until Monday is not staffed on the next week’s Saturday or Sunday', () => {
+    const key = (t: CleaningTask): string => `${String(t.cottageNumber)}@${t.departureDate}`;
+    fc.assert(
+      fc.property(twoWeekTeamArb, ({ housekeepers, bookings, weeks }) => {
+        const [first, second] = weeks;
+        if (first === undefined || second === undefined) return;
+        const s1 = scheduleWeek({
+          tasks: deriveCleaningTasks(bookings, cottages, first.week, config),
+          housekeepers,
+          availability: first.availability,
+          week: first.week,
+          config,
+        });
+        const carriedIn = new Set(s1.carriedOver.map(key));
+        const s2 = scheduleWeek({
+          tasks: deriveCleaningTasks(bookings, cottages, second.week, config),
+          housekeepers,
+          availability: second.availability,
+          week: second.week,
+          config,
+          carriedOver: s1.carriedOver,
+        });
+        for (const t of [...s2.tasks, ...s2.assignments.map((a) => a.task)]) {
+          if (!carriedIn.has(key(t)) || !isWeekendDay(t.plannedDate)) continue;
+          expect(
+            canWaitUntilMonday(t, t.plannedDate, config),
+            `${key(t)} on ${t.plannedDate}`,
+          ).toBe(false);
         }
       }),
     );
