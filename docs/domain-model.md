@@ -354,10 +354,11 @@ TimeEntry                     # R13–R15, not built yet
 - **R9. One clean per housekeeper per day.** A housekeeper takes at most **one** cleaning task per day. This follows from R4 + R5: the earliest start is 10:00, one clean takes ≥ 4 h, so a second clean could not finish by 16:00.
 - **R9a. Weekly rest.** A housekeeper — regular or reserve — works at most **6 shifts** in the planning week (at least
   one day off). The limit is checked when people are assigned (ADR 0004, step 2), not when days are planned.
-  - A regular place left unfilled by the limit (R11) goes to an available reserve under the limit who is not already
-    called that day (R10b), if the task **cannot wait**. Only if there is none, the task goes to the shortfall with
-    reason `WEEKLY_LIMIT` — distinct from `NO_STAFF`, so the manager sees that a 7th shift would solve it. When a day
-    has fewer places than tasks, the tasks last in R5d order lose the places.
+  - A regular place left unfilled by the limit (R11) goes to an available reserve under the limit (R10b), if the task
+    **cannot wait**; the day's reserve calls, from day planning and from this fallback, are made in R5d order. Only if
+    there is none, the task goes to the shortfall with reason `WEEKLY_LIMIT` — distinct from `NO_STAFF`, so the
+    manager sees that a 7th shift would solve it. When a day has fewer places than tasks, the tasks last in R5d order
+    lose the places.
   - The limit applies to reserve calls from day planning (R10b) too: the reserve is chosen among the available reserves
     under the limit; if every one of them already has 6 shifts, the task goes to the shortfall with reason
     `WEEKLY_LIMIT`.
