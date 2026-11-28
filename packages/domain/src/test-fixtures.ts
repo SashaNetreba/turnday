@@ -1036,13 +1036,12 @@ export const reserveFallbackWeekArb: fc.Arbitrary<TeamWeekScenario> = fc
   });
 
 /**
- * Monday–Sunday weeks for the weekend alternative (R5h, invariant 25): 1–3 regulars and 1–2 reserves with random
- * availability (mostly available). Wednesday to Friday have 0–3 same-day turnovers each (they take the regulars) and
- * 0–3 departures whose next guest arrives on Saturday or Sunday at 16:00 — they can wait to the weekend but not until
- * Monday, so they are often deferred onto Saturday or Sunday while a reserve is free on a weekday. Several such tasks
- * often compete for one reserve.
+ * Small teams (1–3 regulars, 1–2 reserves, random availability, mostly available). Wednesday to Friday have 0–3
+ * same-day turnovers each (they take the regulars) and 0–3 departures whose next guest arrives on Saturday or Sunday at
+ * 16:00 — they can wait to the weekend but not until Monday, so they are often deferred onto Saturday or Sunday while a
+ * reserve is free on a weekday. Several such tasks often compete for one reserve.
  */
-export const weekendDeferralWeekArb: fc.Arbitrary<TeamWeekScenario> = fc
+const smallWeekendDeferralWeekArb: fc.Arbitrary<TeamWeekScenario> = fc
   .tuple(
     fc.integer({ min: 1, max: 3 }),
     fc.integer({ min: 1, max: 2 }),
@@ -1078,6 +1077,50 @@ export const weekendDeferralWeekArb: fc.Arbitrary<TeamWeekScenario> = fc
       housekeepers.map((h) => h.id),
     ).map((availability) => ({ week, housekeepers, availability, bookings }));
   });
+
+/**
+ * Realistic teams (5–6 regulars, 1–2 reserves — the resort has 5 + 1, random availability, mostly available): a busy
+ * Friday with 3–7 same-day turnovers (they take the regulars, the rest go to reserves) and 1–4 departures whose next
+ * guest arrives on Saturday or Sunday at 16:00 — deferred onto the weekend when the regulars are full, often while a
+ * reserve is still free on Friday. One departure per cottage (at most 11 of 13).
+ */
+const realisticWeekendDeferralWeekArb: fc.Arbitrary<TeamWeekScenario> = fc
+  .tuple(
+    fc.integer({ min: 5, max: 6 }),
+    fc.integer({ min: 1, max: 2 }),
+    fc.integer({ min: 3, max: 7 }),
+    fc.array(fc.constantFrom(5, 6), { minLength: 1, maxLength: 4 }), // next arrival offset: Sat or Sun
+  )
+  .chain(([nRegular, nReserve, turnovers, waiters]) => {
+    const week: PlanningWeek = { start: propertyBase };
+    const friday = addDays(week.start, 4);
+    const housekeepers = [
+      ...Array.from({ length: nRegular }, (_, i) => housekeeper(`H${String(i)}`)),
+      ...Array.from({ length: nReserve }, (_, i) =>
+        housekeeper(`R${String(i)}`, { reserve: true }),
+      ),
+    ];
+    const arrivals = [
+      ...Array.from({ length: turnovers }, () => friday),
+      ...waiters.map((offset) => addDays(week.start, offset)),
+    ];
+    const bookings = arrivals.flatMap((arrival, k) =>
+      departure(schedulableCottages[k] ?? 1, friday, arrival),
+    );
+    return teamAvailabilityArb(
+      week,
+      housekeepers.map((h) => h.id),
+    ).map((availability) => ({ week, housekeepers, availability, bookings }));
+  });
+
+/**
+ * Monday–Sunday weeks for the weekend alternative (R5h, invariant 25): small teams (`smallWeekendDeferralWeekArb`, the
+ * common case) or the realistic team with a busy Friday (`realisticWeekendDeferralWeekArb`).
+ */
+export const weekendDeferralWeekArb: fc.Arbitrary<TeamWeekScenario> = fc.oneof(
+  { weight: 2, arbitrary: smallWeekendDeferralWeekArb },
+  { weight: 1, arbitrary: realisticWeekendDeferralWeekArb },
+);
 
 /**
  * Monday–Sunday weeks where the reserve is at the 6-shift limit when a weekend alternative would be offered (R5h,

@@ -3,8 +3,10 @@ import { describe, expect, it } from 'vitest';
 
 import type { Assignment, Booking, Housekeeper, WeekSchedule } from './index.js';
 import { addDays, deriveCleaningTasks, localDate, scheduleWeek } from './index.js';
+import { assignPeople } from './schedule-week.js';
 import {
   availableAllWeek,
+  busyTeamWeekArb,
   departure,
   housekeeper,
   isWeekendDay,
@@ -158,6 +160,41 @@ describe('R5h — properties', () => {
       config,
     });
   }
+
+  it('invariant 25 / R5h: the schedule is the same with or without alternatives — R5h only adds weekendAlternative to assignments', () => {
+    fc.assert(
+      fc.property(
+        fc.oneof(
+          weekendDeferralWeekArb,
+          reserveAtLimitWeekendArb,
+          busyTeamWeekArb,
+          teamWeekScenarioArb,
+        ),
+        ({ week: w, housekeepers, availability, bookings }) => {
+          const input = {
+            tasks: deriveCleaningTasks(bookings, cottages, w, config),
+            housekeepers,
+            availability,
+            week: w,
+            config,
+          };
+          const withAlternatives = scheduleWeek(input);
+          // Strip the one field R5h may add; everything else — tasks, shortfall, days (reserveCalls),
+          // carriedOver, every assignment's task, crew and needsReserveCall, and their order — must be identical.
+          const withoutAlternative = (a: Assignment): Assignment => {
+            const copy = { ...a };
+            delete copy.weekendAlternative;
+            return copy;
+          };
+          const stripped: WeekSchedule = {
+            ...withAlternatives,
+            assignments: withAlternatives.assignments.map(withoutAlternative),
+          };
+          expect(stripped).toEqual(assignPeople(input));
+        },
+      ),
+    );
+  });
 
   it('invariant 25 / R5h: alternatives only on deferred weekend tasks, on the earliest weekday a reserve was free; a reserve is offered at most once a day and, counting every offer, has at most 6 shifts', () => {
     fc.assert(

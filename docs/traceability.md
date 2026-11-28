@@ -31,7 +31,7 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 | R5e Deferred tasks on the new day | 1 | covered |
 | R5f Weekend | 12 | covered |
 | R5g Carry-over | 11 | covered |
-| R5h Weekend alternative | 7 | covered |
+| R5h Weekend alternative | 8 | covered |
 | R6 Default crew size | 3 | covered |
 | R7 Any housekeeper, any cottage | 7 | covered |
 | R7a Stable first | 14 | covered |
@@ -75,7 +75,7 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 | 22 | 1 | covered |
 | 23 | 1 | covered |
 | 24 | 1 | covered |
-| 25 | 1 | covered |
+| 25 | 2 | covered |
 | 26 | 1 | covered |
 
 ## Rules → tests
@@ -216,6 +216,7 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 ### R5h Weekend alternative
 
 - packages/domain/src/R5h.weekend-alternative.test.ts › R5h — properties › invariant 25 / R5h: alternatives only on deferred weekend tasks, on the earliest weekday a reserve was free; a reserve is offered at most once a day and, counting every offer, has at most 6 shifts
+- packages/domain/src/R5h.weekend-alternative.test.ts › R5h — properties › invariant 25 / R5h: the schedule is the same with or without alternatives — R5h only adds weekendAlternative to assignments
 - packages/domain/src/R5h.weekend-alternative.test.ts › R5h — weekend alternative › R5h: Friday 11 Dec, 6 departures and 5 regulars; cottage 12 (next guest Saturday 16:00) is deferred to Saturday → alternative Friday 11, reserve R; the schedule is unchanged
 - packages/domain/src/R5h.weekend-alternative.test.ts › R5h — weekend alternative › R5h: R works Monday to Thursday, Saturday and Sunday (6 shifts) and is free on Friday → cottage 3, deferred Friday → Saturday, gets no alternative (R9a)
 - packages/domain/src/R5h.weekend-alternative.test.ts › R5h — weekend alternative › R5h: a task deferred Monday → Tuesday gets no alternative, even with R free on Monday — only weekend deferrals do
@@ -445,6 +446,7 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 ### Invariant 25
 
 - packages/domain/src/R5h.weekend-alternative.test.ts › R5h — properties › invariant 25 / R5h: alternatives only on deferred weekend tasks, on the earliest weekday a reserve was free; a reserve is offered at most once a day and, counting every offer, has at most 6 shifts
+- packages/domain/src/R5h.weekend-alternative.test.ts › R5h — properties › invariant 25 / R5h: the schedule is the same with or without alternatives — R5h only adds weekendAlternative to assignments
 
 ### Invariant 26
 
