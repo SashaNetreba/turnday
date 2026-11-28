@@ -6,6 +6,7 @@ import { addDays, daysOf, deriveCleaningTasks, localDate, scheduleWeek } from '.
 import {
   availableAllWeek,
   housekeeper,
+  limitMixedGroupWeekArb,
   mondayTeamWeekArb,
   reserveFallbackWeekArb,
   reserveLimitWeekArb,
@@ -138,6 +139,39 @@ describe('R9a — weekly rest', () => {
       reserveCalls: 0,
     });
   });
+
+  it('R9a / R5d: in a week from Tuesday, when the limit leaves one of two Monday places unfilled, the task that can wait loses it, not the premium that cannot', () => {
+    // Week Tue 17 – Mon 23 Nov 2026. A cleans 1–6 Tuesday to Sunday (all turnovers) → 6 shifts; B is available only
+    // on Monday → Monday has 2 places (R10), 1 filled (R9a). Monday: 7 (stable) next guest Tue 24 at 14:35 → can wait
+    // (10:00 + 270 = 14:30); 11 (premium) next guest Tue 24 at 14:50 → cannot (10:00 + 300 = 15:00). R5d: 11 before 7
+    // although 7's deadline is earlier → 7 loses the place; it can wait → WEEKLY_LIMIT (no reserve).
+    const tuesdayWeek = { start: localDate('2026-11-17') };
+    const tueToSun = daysOf(tuesdayWeek).slice(0, 6).map(String);
+    const monday = addDays(tuesdayWeek.start, 6);
+    const s = scheduleWeek({
+      tasks: deriveCleaningTasks(
+        [
+          ...[1, 2, 3, 4, 5, 6].flatMap((c, d) => turnover(c, tueToSun[d] ?? '')),
+          ...stay(7, monday, '2026-11-24', '14:35'),
+          ...stay(11, monday, '2026-11-24', '14:50'),
+        ],
+        cottages,
+        tuesdayWeek,
+        config,
+      ),
+      housekeepers: [housekeeper('A'), housekeeper('B')],
+      availability: availableAllWeek(tuesdayWeek, ['A', 'B'], { B: tueToSun }),
+      week: tuesdayWeek,
+      config,
+    });
+
+    expect(
+      s.assignments
+        .filter((a) => a.task.plannedDate === monday)
+        .map((a) => [a.task.cottageNumber, a.housekeeperIds]),
+    ).toEqual([[11, ['B']]]);
+    expect(s.shortfall.map((x) => [x.task.cottageNumber, x.reason])).toEqual([[7, 'WEEKLY_LIMIT']]);
+  });
 });
 
 describe('R10b — which reserve is called', () => {
@@ -224,6 +258,41 @@ describe('R9a — properties', () => {
     t.deadline === undefined ||
     (Date.parse(`${t.deadline}:00Z`) - Date.parse(`${day}T${config.workdayStart}:00Z`)) / 60_000 >=
       t.estimatedMinutes;
+
+  it('invariant 19 / R9a / R5d: after assignment, when a task that cannot be deferred goes to shortfall, no task that could be deferred was staffed that day', () => {
+    fc.assert(
+      fc.property(
+        fc.oneof(teamWeekScenarioArb, mondayTeamWeekArb, limitMixedGroupWeekArb),
+        ({ week: w, housekeepers, availability, bookings }) => {
+          const s = scheduleWeek({
+            tasks: deriveCleaningTasks(bookings, cottages, w, config),
+            housekeepers,
+            availability,
+            week: w,
+            config,
+          });
+          for (const { task, reason, lastPossibleDate } of s.shortfall) {
+            const day =
+              reason === 'NO_STAFF'
+                ? lastPossibleDate
+                : reason === 'WEEKLY_LIMIT'
+                  ? task.plannedDate
+                  : undefined;
+            if (day === undefined) continue;
+            const next = addDays(day, 1); // after the week's last day: the next week's first day (R5g)
+            if (fitsOn(task, next)) continue; // only tasks that cannot be deferred
+            const deferrableStaffed = s.assignments
+              .filter((a) => a.task.plannedDate === day && fitsOn(a.task, next))
+              .map((a) => a.task.cottageNumber);
+            expect(
+              deferrableStaffed,
+              `cottage ${String(task.cottageNumber)} ${reason} on ${day}`,
+            ).toEqual([]);
+          }
+        },
+      ),
+    );
+  });
 
   it('invariant 23 / R9a: in a week starting on Monday, WEEKLY_LIMIT happens only on Sunday and only for a task that cannot wait', () => {
     fc.assert(

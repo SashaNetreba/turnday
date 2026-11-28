@@ -27,7 +27,7 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 | R5a Late checkout / early check-in | 17 | covered |
 | R5b At risk | 6 | covered |
 | R5c Deferral | 10 | covered |
-| R5d Priority | 5 | covered |
+| R5d Priority | 7 | covered |
 | R5e Deferred tasks on the new day | 1 | covered |
 | R5f Weekend | 10 | covered |
 | R5g Carry-over | 10 | covered |
@@ -37,7 +37,7 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 | R7a Stable first | 14 | covered |
 | R8 Manual crew of 2 | 0 | **NOT COVERED** |
 | R9 One clean per housekeeper per day | 2 | covered |
-| R9a Weekly rest | 8 | covered |
+| R9a Weekly rest | 10 | covered |
 | R10 Unavailable days | 13 | covered |
 | R10a Shortfall | 11 | covered |
 | R10b Reserve | 12 | covered |
@@ -69,7 +69,7 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 | 16 | 1 | covered |
 | 17 | 2 | covered |
 | 18 | 1 | covered |
-| 19 | 1 | covered |
+| 19 | 2 | covered |
 | 20 | 1 | covered |
 | 21 | 1 | covered |
 | 22 | 1 | covered |
@@ -176,6 +176,8 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 - packages/domain/src/R5c-R5e.deferral.test.ts › R5d — priority › R5d: a task that cannot be deferred is staffed before one that can, even with a later deadline
 - packages/domain/src/R5c-R5e.deferral.test.ts › R5d — priority › R5d: on Sunday the only free housekeeper goes to the cottage with a same-day arrival (7), not the lowest number (2)
 - packages/domain/src/R5c-R5e.deferral.test.ts › R5d — priority › R5d: on a short day the tasks that can wait longest move first; on a tie the higher cottage number moves
+- packages/domain/src/R9a.weekly-limit.test.ts › R9a — properties › invariant 19 / R9a / R5d: after assignment, when a task that cannot be deferred goes to shortfall, no task that could be deferred was staffed that day
+- packages/domain/src/R9a.weekly-limit.test.ts › R9a — weekly rest › R9a / R5d: in a week from Tuesday, when the limit leaves one of two Monday places unfilled, the task that can wait loses it, not the premium that cannot
 
 ### R5e Deferred tasks on the new day
 
@@ -247,8 +249,10 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 ### R9a Weekly rest
 
 - packages/domain/src/R5g.carry-over.test.ts › R5g — properties › invariant 1 / R9a / R5g: after assignment, over two chained weeks, every task is staffed, in shortfall or carried over, exactly once, and no day staffs more than its available people
+- packages/domain/src/R9a.weekly-limit.test.ts › R9a — properties › invariant 19 / R9a / R5d: after assignment, when a task that cannot be deferred goes to shortfall, no task that could be deferred was staffed that day
 - packages/domain/src/R9a.weekly-limit.test.ts › R9a — properties › invariant 20 / R9a: nobody has more than 6 shifts; on a WEEKLY_LIMIT day every free available regular has 6, and so does every free available reserve if the task cannot wait
 - packages/domain/src/R9a.weekly-limit.test.ts › R9a — properties › invariant 23 / R9a: in a week starting on Monday, WEEKLY_LIMIT happens only on Sunday and only for a task that cannot wait
+- packages/domain/src/R9a.weekly-limit.test.ts › R9a — weekly rest › R9a / R5d: in a week from Tuesday, when the limit leaves one of two Monday places unfilled, the task that can wait loses it, not the premium that cannot
 - packages/domain/src/R9a.weekly-limit.test.ts › R9a — weekly rest › R9a: A is the only regular; cottages 1–6 turn over Monday to Saturday → A has 6 shifts; Sunday’s cottage 7 is a WEEKLY_LIMIT shortfall
 - packages/domain/src/R9a.weekly-limit.test.ts › R9a — weekly rest › R9a: a reserve with 6 shifts is not called again — no regulars, R the only reserve, a turnover every day → Sunday’s cottage 7 is WEEKLY_LIMIT
 - packages/domain/src/R9a.weekly-limit.test.ts › R9a — weekly rest › R9a: in a week from Tuesday, a task that can wait and loses its regular place on the last day (Monday) is WEEKLY_LIMIT — the free reserve is not called
@@ -387,6 +391,7 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 ### Invariant 19
 
 - packages/domain/src/R5c-R5e.deferral.test.ts › R5c–R5e — properties › invariant 19 / R5d: when a task that cannot be deferred goes to shortfall, no task that could be deferred was staffed that day
+- packages/domain/src/R9a.weekly-limit.test.ts › R9a — properties › invariant 19 / R9a / R5d: after assignment, when a task that cannot be deferred goes to shortfall, no task that could be deferred was staffed that day
 
 ### Invariant 20
 

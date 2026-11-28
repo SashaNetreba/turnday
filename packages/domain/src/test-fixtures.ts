@@ -1021,6 +1021,80 @@ export const deferrableFallbackWeekArb: fc.Arbitrary<TeamWeekScenario> = fc
   });
 
 /**
+ * Weeks from Tuesday where the 6-shift limit leaves a last-day (Monday) place unfilled while both R5d groups compete
+ * for the places left (R9a, R5d, invariant 19). `n` regulars (1, or 5 for the realistic team) are available every day
+ * and clean n turnovers a day Tuesday to Sunday (6 shifts each); one more regular is available only on Monday, so
+ * Monday has n + 1 places and one is filled. 0–2 reserves are available Tuesday to Sunday and, at random, on Monday.
+ * Monday: a boundary pair — a stable cottage (6–9) whose next guest arrives Tuesday at 14:30–14:50 (fits Tuesday:
+ * 10:00 + 270 = 14:30) and premium 11 arriving later but before 15:00 (does not fit: 10:00 + 300 = 15:00), so the
+ * stable one has the earlier deadline but can wait — plus 0–3 others (10, 12, 15) with a next-day check-in 14:00–15:00,
+ * a same-day arrival or none.
+ */
+export const limitMixedGroupWeekArb: fc.Arbitrary<TeamWeekScenario> = fc
+  .tuple(
+    fc.oneof(
+      { weight: 1, arbitrary: fc.tuple(fc.constant(1), fc.integer({ min: 0, max: 1 })) },
+      { weight: 1, arbitrary: fc.tuple(fc.constant(5), fc.integer({ min: 1, max: 2 })) },
+    ),
+    fc.boolean(), // reserves available on Monday
+    fc.record({
+      stable: fc.integer({ min: 6, max: 9 }),
+      stableStep: fc.integer({ min: 0, max: 4 }), // 14:30–14:50
+      gapSteps: fc.integer({ min: 1, max: 5 }), // premium 5–25 min later, capped below 15:00
+    }),
+    fc.subarray([10, 12, 15]).chain((others) =>
+      fc.tuple(
+        ...others.map((cottage) =>
+          fc.record({
+            cottage: fc.constant(cottage),
+            next: fc.oneof(
+              fc.integer({ min: 0, max: 12 }).map((step) => 14 * 60 + step * 5),
+              fc.constantFrom<'SAME_DAY' | 'NONE'>('SAME_DAY', 'NONE'),
+            ),
+          }),
+        ),
+      ),
+    ),
+  )
+  .map(([[n, nReserve], reservesOnMonday, pair, others]) => {
+    const week: PlanningWeek = { start: addDays(propertyBase, 1) }; // Tue 17 – Mon 23 Nov 2026
+    const monday = addDays(week.start, 6);
+    const tuesday = addDays(monday, 1);
+    const allWeek = Array.from({ length: n }, (_, i) => housekeeper(`H${String(i)}`));
+    const mondayOnly = housekeeper(`H${String(n)}`);
+    const reserves = Array.from({ length: nReserve }, (_, i) =>
+      housekeeper(`R${String(i)}`, { reserve: true }),
+    );
+    const stableCheckin = 14 * 60 + 30 + pair.stableStep * 5;
+    const premiumCheckin = Math.min(stableCheckin + pair.gapSteps * 5, 14 * 60 + 55);
+    return {
+      week,
+      housekeepers: [...allWeek, mondayOnly, ...reserves],
+      availability: daysOf(week).flatMap((date) => [
+        ...allWeek.map((h) => ({ housekeeperId: h.id, date, available: true })),
+        { housekeeperId: mondayOnly.id, date, available: date === monday },
+        ...reserves.map((h) => ({
+          housekeeperId: h.id,
+          date,
+          available: date !== monday || reservesOnMonday,
+        })),
+      ]),
+      bookings: [
+        ...dailyTurnovers(week, [n, n, n, n, n, n, 0]),
+        ...departure(pair.stable, monday, tuesday, hhmm(stableCheckin)),
+        ...departure(11, monday, tuesday, hhmm(premiumCheckin)),
+        ...others.flatMap(({ cottage, next }) =>
+          next === 'NONE'
+            ? departure(cottage, monday)
+            : next === 'SAME_DAY'
+              ? departure(cottage, monday, monday)
+              : departure(cottage, monday, tuesday, hhmm(next)),
+        ),
+      ],
+    };
+  });
+
+/**
  * Monday–Sunday weeks where reserves carry the week (R9a, R10b): 0–1 regulars, 1–2 reserves with R0 available every
  * day, 1–3 turnovers every day — so reserves are called day after day and reach the 6-shift limit.
  */
