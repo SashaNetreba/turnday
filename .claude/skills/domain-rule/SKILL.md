@@ -38,9 +38,10 @@ The testing principles behind them are in `docs/test-strategy.md`; this skill do
      `for i in $(seq 10); do pnpm --filter @turnday/domain exec vitest run <file> -t "invariant <n>"; done`.
      It must fail in 10/10 runs. If not, add a focused generator branch for the boundary (e.g. the last day of the
      week; check-in at 14:29 / 14:30 / 14:31) and re-check.
-6. **Check the rule text against the tests.** If a part of the rule is not exercised by any test, say so explicitly.
-   That test belongs in the commit of the rule it belongs to; don't let the matrix show the rule as covered while a part
-   of it is untested.
+6. **Check the rule text against the tests.** If a part of the rule is not exercised by any test, add the test. Only
+   if it can't be done in this branch (see Known gaps below), say so in Known gaps with the reason and where/when it
+   will be closed. That test belongs in the commit of the rule it belongs to; don't let the matrix show the rule as
+   covered while a part of it is untested.
 7. Run the `verify` skill.
 8. Run `pnpm test:matrix` and include the regenerated `docs/traceability.md` in the commit — CI and the pre-push hook
    fail if it is stale.
