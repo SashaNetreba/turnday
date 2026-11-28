@@ -5,7 +5,10 @@ import type { Booking, CleaningTask, Housekeeper, WeekSchedule } from './index.j
 import { addDays, daysOf, deriveCleaningTasks, localDate, scheduleWeek } from './index.js';
 import {
   availableAllWeek,
+  busyTeamWeekArb,
+  canWaitUntilMonday,
   housekeeper,
+  isWeekendDay,
   limitMixedGroupWeekArb,
   mondayTeamWeekArb,
   reserveFallbackWeekArb,
@@ -258,6 +261,53 @@ describe('R9a — properties', () => {
     t.deadline === undefined ||
     (Date.parse(`${t.deadline}:00Z`) - Date.parse(`${day}T${config.workdayStart}:00Z`)) / 60_000 >=
       t.estimatedMinutes;
+
+  it('invariant 9 / R5d / R9a: after assignment, a task is deferred only past days where every available regular has a task or 6 shifts, or weekend days it could wait through; never with a same-day arrival', () => {
+    fc.assert(
+      fc.property(
+        fc.oneof(busyTeamWeekArb, teamWeekScenarioArb, mondayTeamWeekArb, reserveLimitWeekArb),
+        ({ week: w, housekeepers, availability, bookings }) => {
+          const s = scheduleWeek({
+            tasks: deriveCleaningTasks(bookings, cottages, w, config),
+            housekeepers,
+            availability,
+            week: w,
+            config,
+          });
+          const available = new Set(
+            availability.filter((a) => a.available).map((a) => `${a.housekeeperId} ${a.date}`),
+          );
+          const shifts = (id: string): number =>
+            s.assignments.filter((a) => a.housekeeperIds.includes(id)).length;
+          const working = (date: string): Set<string> =>
+            new Set(
+              s.assignments
+                .filter((a) => a.task.plannedDate === date)
+                .flatMap((a) => a.housekeeperIds),
+            );
+          const regulars = housekeepers.filter((h) => h.active && !h.reserve);
+          const lastDay = addDays(w.start, 6);
+
+          // Carried-over tasks (R5g) are deferred too: every day from departure to the week's last day.
+          for (const t of [...s.tasks, ...s.carriedOver].filter((x) => x.deferred)) {
+            const ctx = `cottage ${String(t.cottageNumber)} out ${t.departureDate}`;
+            expect(t.deadline?.slice(0, 10), `${ctx}: same-day arrival`).not.toBe(t.departureDate);
+            for (let d = t.departureDate; d < t.plannedDate && d <= lastDay; d = addDays(d, 1)) {
+              if (isWeekendDay(d) && canWaitUntilMonday(t, d, config)) continue; // R5f
+              // R5d: no regular was left — R9a: a regular at 6 shifts is not left.
+              const today = working(d);
+              const left = regulars
+                .filter(
+                  (h) => available.has(`${h.id} ${d}`) && !today.has(h.id) && shifts(h.id) < 6,
+                )
+                .map((h) => h.id);
+              expect(left, `${ctx}: deferred past ${d}`).toEqual([]);
+            }
+          }
+        },
+      ),
+    );
+  });
 
   it('invariant 19 / R9a / R5d: after assignment, when a task that cannot be deferred goes to shortfall, no task that could be deferred was staffed that day', () => {
     fc.assert(
