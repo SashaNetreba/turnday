@@ -12,6 +12,7 @@ import {
 } from './index.js';
 import {
   availableAllWeek,
+  busyTeamWeekArb,
   dailyTurnovers,
   fullAvailabilityTeamWeekArb,
   housekeeper,
@@ -237,6 +238,27 @@ describe('R11 / R12 — properties', () => {
         ),
         ([scenario, shuffled]) => {
           expect(scheduleOf({ ...scenario, housekeepers: shuffled }).s).toEqual(
+            scheduleOf(scenario).s,
+          );
+        },
+      ),
+    );
+  });
+
+  it('invariant 7 / R10 / R10b: shuffling the order of the availability entries does not change the schedule', () => {
+    fc.assert(
+      fc.property(
+        fc.oneof(teamWeekScenarioArb, reserveLimitWeekArb, busyTeamWeekArb).chain((scenario) =>
+          fc.tuple(
+            fc.constant(scenario),
+            fc.shuffledSubarray(scenario.availability, {
+              minLength: scenario.availability.length,
+              maxLength: scenario.availability.length,
+            }),
+          ),
+        ),
+        ([scenario, shuffled]) => {
+          expect(scheduleOf({ ...scenario, availability: shuffled }).s).toEqual(
             scheduleOf(scenario).s,
           );
         },

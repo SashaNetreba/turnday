@@ -38,9 +38,9 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 | R8 Manual crew of 2 | 0 | **NOT COVERED** |
 | R9 One clean per housekeeper per day | 2 | covered |
 | R9a Weekly rest | 11 | covered |
-| R10 Unavailable days | 13 | covered |
+| R10 Unavailable days | 14 | covered |
 | R10a Shortfall | 11 | covered |
-| R10b Reserve | 12 | covered |
+| R10b Reserve | 13 | covered |
 | R11 Even distribution | 7 | covered |
 | R12 Weekend rotation | 1 | covered |
 | R13 Own assignment, today only | 0 | **NOT COVERED** |
@@ -57,7 +57,7 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 | 4 | 1 | covered |
 | 5 | 1 | covered |
 | 6 | 0 | **NOT COVERED** |
-| 7 | 2 | covered |
+| 7 | 3 | covered |
 | 8 | 1 | covered |
 | 9 | 2 | covered |
 | 10 | 0 | **NOT COVERED** |
@@ -289,6 +289,7 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 - packages/domain/src/R10.availability.test.ts › R10 — availability → headcount › R10: two housekeepers with the same id make the input invalid
 - packages/domain/src/R10.availability.test.ts › R10 — availability → headcount › R10: with every entry present and all three available on Monday, Monday's headcount is 2 regular and 1 reserve
 - packages/domain/src/R10.availability.test.ts › R10 — properties › R10: for valid input, regular and reserve on each day = active housekeepers without and with reserve available that day
+- packages/domain/src/R11-R12.even-distribution.test.ts › R11 / R12 — properties › invariant 7 / R10 / R10b: shuffling the order of the availability entries does not change the schedule
 - packages/domain/src/R9-R10.assign-people.test.ts › R9 / R10 — properties › invariant 2 / R10: no housekeeper is assigned on a day they are unavailable
 
 ### R10a Shortfall
@@ -314,6 +315,7 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 - packages/domain/src/R10b.reserve.test.ts › R10b — reserve › R10b: the reserve is called only up to the reserves available that day; the rest goes to shortfall
 - packages/domain/src/R10b.reserve.test.ts › R10b — reserve › R10b: when every regular has a task, the reserve takes the task that cannot wait
 - packages/domain/src/R10b.reserve.test.ts › R10b — reserve › R10b: with no reserve available, the task that cannot wait goes to shortfall
+- packages/domain/src/R11-R12.even-distribution.test.ts › R11 / R12 — properties › invariant 7 / R10 / R10b: shuffling the order of the availability entries does not change the schedule
 - packages/domain/src/R11-R12.even-distribution.test.ts › R11 / R12 — properties › invariant 7 / R11 / R10b: shuffling the order of the housekeepers in the input does not change the schedule
 - packages/domain/src/R7a.stable-first.test.ts › R7a — properties › invariant 17 / R10b / R7a: after assignment (R9a fallback, R7a swap) every assignment with needsReserveCall cleans a task that cannot wait on its planned day
 - packages/domain/src/R9a.weekly-limit.test.ts › R10b — properties › invariant 26 / R10b: needsReserveCall ⇔ the crew includes a reserve; a day’s reserveCalls counts those assignments
@@ -360,6 +362,7 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 
 ### Invariant 7
 
+- packages/domain/src/R11-R12.even-distribution.test.ts › R11 / R12 — properties › invariant 7 / R10 / R10b: shuffling the order of the availability entries does not change the schedule
 - packages/domain/src/R11-R12.even-distribution.test.ts › R11 / R12 — properties › invariant 7 / R11 / R10b: shuffling the order of the housekeepers in the input does not change the schedule
 - packages/domain/src/R5c-R5e.deferral.test.ts › R5c–R5e — properties › invariant 7 / R5d: the same tasks in any order give the same plan
 
