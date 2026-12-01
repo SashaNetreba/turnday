@@ -4,6 +4,8 @@ coverage/
 reports/
 playwright-report/
 test-results/
+allure-results/
+allure-report/
 .turbo/
 *.log
 .DS_Store

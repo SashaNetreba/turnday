@@ -6,15 +6,18 @@ The domain rules are in `docs/domain-model.md` — read it before changing anyth
 
 ## Architecture (hexagonal / ports & adapters)
 
-Target layout (ADR 0005). Today only `packages/domain` is built; `apps/*` are empty stubs and no adapter package exists yet.
+Layout (ADR 0005, 0006). Built today: the domain, the RezLynx CSV importer, and a walking skeleton (CSV upload → schedule
+table) in `apps/api` + `apps/web` with a fixed seed instead of a database.
 
 ```
-apps/web          React + Vite (manager UI + housekeeper mobile PWA)
-apps/api          NestJS REST API — thin: validates input, calls the domain, maps errors
+apps/web          React + Vite manager page (upload CSV, pick a week, schedule table); housekeeper PWA later
+apps/api          NestJS REST API — thin: validates input, calls the domain, maps errors; seed in src/seed.ts until TURN-10
 packages/domain   pure TypeScript business logic — NO framework, NO I/O, NO Date.now()
   src/{time,tasks,staff,plan,assign}/   pipeline steps; src/index.ts is the only public entry point
   test/{rules,unit,support}/            rule tests, helper unit tests, fixtures
-packages/<adapter> adapters, one workspace package each: Prisma/PostgreSQL, RezLynx CSV importer, (later) RezLynx API
+packages/rezlynx-csv  RezLynx Guest List CSV → bookings (reads only BookRef, Arrival, Departure, RoomID)
+packages/<adapter> later adapters, one workspace package each: Prisma/PostgreSQL, RezLynx API
+tests/e2e         Playwright E2E (@turnday/e2e), Chromium only
 ```
 
 Hard rules:
@@ -34,7 +37,12 @@ Hard rules:
 - `pnpm arch` — architecture check (dependency-cruiser)
 - `pnpm verify` — lint + typecheck + arch + unit/property tests (run before every commit)
 - `pnpm test:matrix` — regenerates `docs/traceability.md`; commit it (CI and pre-push fail if it is stale)
-- Planned, scripts not added yet: `pnpm test:api` (Supertest + Testcontainers, needs Docker), `pnpm test:e2e` (Playwright)
+- `pnpm build` — builds the packages (`tsc -b`) and the web page (Vite)
+- `pnpm dev` — API on :3000 and the Vite dev server (proxies `/api`) in parallel
+- `pnpm test:api` — API tests (Supertest on the Nest testing module, no Docker; Testcontainers comes with TURN-10)
+- `pnpm test:e2e` — builds, starts API + `vite preview`, runs Playwright. Once per machine:
+  `pnpm --filter @turnday/e2e e2e:install` (never `pnpm exec playwright install`). `pnpm test:e2e:ui` opens UI mode.
+- API and E2E tests write raw Allure results to `allure-results/` (CI artifact); the HTML report comes with TURN-13.
 
 ## How we work
 
@@ -54,6 +62,7 @@ Hard rules:
 ## Before every commit
 
 - Show the red run (the new test failing for the right reason) and the green run.
+- A change in `apps/` or `packages/rezlynx-csv` also shows `pnpm test:api`; a change in `apps/web` also `pnpm test:e2e`.
 - For verification steps (grep, `pnpm test:matrix`, test counts) show the command output, not only the conclusion.
 - Report every deviation from the approved plan before asking to commit — even when it is an improvement.
 - Show `git status --short`, and name the files explicitly in `git add` (no `git add .` / `-A`).

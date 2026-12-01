@@ -582,7 +582,12 @@ Rules for the importer:
 - Strip the BOM before reading the header, otherwise the first column is read as `﻿BookRef`.
 - Tolerate the trailing empty field.
 
-- Unknown columns are ignored; missing required columns fail the import with a clear message.
+- Unknown columns are ignored; missing required columns fail the import with a clear message. An empty file has no
+  header, so all four required columns are missing; a header with no rows is a valid, empty export.
+- A row whose `Departure` is not after its `Arrival` fails the import, naming the line. (The domain would ignore such a
+  booking, R1; the importer rejects it so it is never dropped unseen.)
+- The same `BookRef` twice in one file fails the import, naming the ref and its lines. Refs with the same base and a
+  different suffix (`XX000900/1`, `/2`) are different lines of one group booking, not duplicates.
 - `GuestName`, rates, totals, GDS/CRS refs and channel data are **never read or stored** (GDPR, not needed).
 - A `RoomID` that is not a known cottage (e.g. 13) is reported as an import warning, not silently dropped.
 - A mismatch between `RoomType` and the cottage's configured type is reported as a warning.

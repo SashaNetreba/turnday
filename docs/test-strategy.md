@@ -14,13 +14,26 @@ Which tests cover which rule is listed in the generated [traceability matrix](tr
 | Architecture | `packages/domain` stays pure: no apps, Prisma, NestJS, React or Node built-ins; no cycles; folders depend one way (`time ← tasks, staff ← plan ← assign`, ADR 0005) | dependency-cruiser | exists | `pnpm arch` |
 | Traceability | Every rule and invariant is linked to passing tests; uncovered ones are listed | `tools/traceability` (Vitest JSON report + domain-model.md) | exists | `pnpm test:matrix` |
 | Mutation | Tests actually fail when domain code is changed — no vacuous passes | Stryker (ADR 0002) | planned | — |
-| Integration | Adapters work against real infrastructure: Prisma on PostgreSQL, RezLynx CSV importer on `tests/fixtures/*.sample.csv` | Vitest + Testcontainers | planned | — |
-| API | REST endpoints validate input, call the domain and map errors | Supertest + Testcontainers | planned | `pnpm test:api` (script not added yet) |
-| E2E | Manager UI and housekeeper PWA work end to end in a browser | Playwright | planned | `pnpm test:e2e` (script not added yet) |
+| Integration | Adapters work against real input and infrastructure: RezLynx CSV importer on `tests/fixtures/*.sample.csv` (exists); Prisma on PostgreSQL (planned, TURN-10) | Vitest; Testcontainers with TURN-10 | partly | `pnpm test` |
+| API | REST endpoints validate input, call the domain and map errors (`POST /api/schedule`) | Supertest on the Nest testing module, no Docker; Testcontainers with TURN-10 | exists | `pnpm test:api` |
+| E2E | The manager page works end to end in a browser against the built API (upload → schedule table); housekeeper PWA later | Playwright, Chromium only | exists | `pnpm test:e2e` |
 | Manual / UAT | The schedule makes sense to a manager for a real-looking week; start/stop works on a phone | Exploratory session with the anonymised sample week | planned | — |
 
 `pnpm verify` (lint + typecheck + arch + unit/property tests) runs in CI on every push and pull request.
 CI then runs `pnpm test:matrix` and fails if the committed `docs/traceability.md` differs from the regenerated one.
+The `api` and `e2e` CI jobs run `pnpm test:api` and `pnpm test:e2e`; pre-push runs `pnpm test:api` locally.
+
+API and E2E test titles carry no rule IDs: the matrix reads only the domain test report, so an ID there would credit
+nothing. The API-only policies (Monday week start, unknown RoomID → 400) are covered there, not in the matrix (ADR 0006).
+
+## Reports
+
+- API (allure-vitest) and E2E (allure-playwright) tests write raw Allure results to `allure-results/`. CI uploads them
+  as artifacts, together with Playwright's HTML report (and traces on failure), kept 14 days.
+- The Allure HTML report and publishing it on GitHub Pages come with TURN-13: the Allure 3 CLI was left out because
+  its dependencies had open advisories and packages under 7 days old (ADR 0006).
+- `eslint-plugin-react-hooks` was dropped for the same 7-day reason (9 transitive packages too new); it can come back
+  later under the 7-day rule.
 
 ## Principles we follow
 
@@ -97,4 +110,8 @@ TypeScript file directly with Node's built-in type stripping. `.nvmrc` stays on 
 | Domain coverage | `pnpm --filter @turnday/domain test:coverage` | line/branch coverage, not mutation |
 | Architecture | `pnpm arch` | |
 | Traceability matrix | `pnpm test:matrix` | runs the domain tests, writes `docs/traceability.md`; commit the result |
-| Mutation, integration, API, E2E | — | planned, see the table above |
+| Importer (integration on the sample) | `pnpm --filter @turnday/rezlynx-csv test` | also part of `pnpm test` |
+| API | `pnpm test:api` | Supertest, no Docker |
+| E2E | `pnpm test:e2e` | once per machine first: `pnpm --filter @turnday/e2e e2e:install` |
+| E2E, interactive | `pnpm test:e2e:ui` | Playwright UI mode, same API + `vite preview` servers |
+| Mutation, Prisma integration | — | planned, see the table above |

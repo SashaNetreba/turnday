@@ -2,6 +2,7 @@ packages:
   - apps/*
   - packages/*
   - tools/*
+  - tests/e2e
 allowBuilds:
   lefthook: false
 overrides:

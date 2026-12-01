@@ -1,0 +1,18 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "node_modules/.cache/tsc-test",
+    "tsBuildInfoFile": "node_modules/.cache/tsc-test/.tsbuildinfo",
+    "lib": ["ES2022"],
+    "types": ["node"],
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  },
+  "include": ["src", "test"],
+  "references": [
+    { "path": "./tsconfig.json" },
+    { "path": "../../packages/domain" },
+    { "path": "../../packages/rezlynx-csv" }
+  ]
+}
