@@ -1,0 +1,26 @@
+{
+  "name": "@turnday/rezlynx-csv",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Adapter: RezLynx Guest List CSV export → domain Bookings (docs/domain-model.md §8). Never reads guest names, rates or refs.",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@turnday/domain": "workspace:*",
+    "csv-parse": "^7.0.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "vitest": "^5.1.2"
+  }
+}

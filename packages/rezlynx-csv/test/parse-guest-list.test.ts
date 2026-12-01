@@ -1,0 +1,164 @@
+import { readFileSync } from 'node:fs';
+
+import { describe, expect, it } from 'vitest';
+
+import { GuestListError, parseGuestList } from '../src/index.js';
+import { guestListColumns } from '../src/parse-guest-list.js';
+
+const sample = readFileSync(
+  new URL('../../../tests/fixtures/rezlynx-guest-list.sample.csv', import.meta.url),
+  'utf8',
+);
+
+const HEADER =
+  'BookRef,GuestName,FolioID,Arrival,Departure,RoomID,RoomType,Package,FirstNightRate,TotalCost,VIP,GroupedBKLines,' +
+  'RoomMoves,Adults,Children,Infants,MarketSegment,MediaSource,GDSRef,CRSRef1,Channel';
+
+/** One data row as RezLynx writes it: every value quoted, a trailing comma. */
+const row = (bookRef: string, roomId: string, arrival: string, departure: string): string =>
+  [
+    bookRef,
+    'Guest X',
+    '1',
+    `${arrival} 00:00:00`,
+    `${departure} 00:00:00`,
+    roomId,
+    'STABLE',
+    'BAR_SC1',
+    '99.000',
+    '199.000',
+    '0',
+    'False',
+    'False',
+    '2',
+    '0',
+    '0',
+    'DIRECT',
+    'WEBSITE',
+    'GDS99999',
+    'CRS99999',
+    'Profitroom',
+  ]
+    .map((v) => `"${v}"`)
+    .join(',')
+    .concat(',');
+
+const csv = (...lines: string[]): string => lines.join('\n') + '\n';
+
+describe('parseGuestList — RezLynx Guest List export (docs/domain-model.md §8)', () => {
+  it('maps the anonymised sample to bookings: BookRef, RoomID, Arrival, Departure; status CONFIRMED', () => {
+    // The same 12 bookings as the domain test "R1 / R2 / R3: RezLynx sample week 13–19 Nov 2026", in file order.
+    const expected: [string, number, string, string][] = [
+      ['TEST0001/1', 1, '2026-11-14', '2026-11-15'],
+      ['TEST0002/1', 1, '2026-11-17', '2026-11-19'],
+      ['TEST0003/1', 4, '2026-11-13', '2026-11-15'],
+      ['TEST0004/1', 5, '2026-11-13', '2026-11-15'],
+      ['TEST0005/1', 5, '2026-11-04', '2026-11-13'],
+      ['TEST0004/2', 6, '2026-11-13', '2026-11-15'],
+      ['TEST0006/1', 7, '2026-11-14', '2026-11-15'],
+      ['TEST0006/2', 8, '2026-11-14', '2026-11-15'],
+      ['TEST0006/3', 9, '2026-11-14', '2026-11-15'],
+      ['TEST0007/1', 10, '2026-11-14', '2026-11-16'],
+      ['TEST0003/2', 11, '2026-11-13', '2026-11-15'],
+      ['TEST0003/3', 15, '2026-11-13', '2026-11-15'],
+    ];
+
+    expect(parseGuestList(sample)).toEqual(
+      expected.map(([externalRef, cottageNumber, arrivalDate, departureDate]) => ({
+        externalRef,
+        cottageNumber,
+        arrivalDate,
+        departureDate,
+        status: 'CONFIRMED',
+      })),
+    );
+  });
+
+  it('strips the UTF-8 BOM, so the first column is still read as BookRef', () => {
+    const bom = String.fromCharCode(0xfeff);
+    const bookings = parseGuestList(bom + csv(HEADER, row('A/1', '3', '01/12/2026', '04/12/2026')));
+
+    expect(bookings.map((b) => b.externalRef)).toEqual(['A/1']);
+  });
+
+  it('tolerates the trailing empty field after the 21 header columns', () => {
+    const line = row('A/1', '3', '01/12/2026', '04/12/2026');
+    expect(line.endsWith(',')).toBe(true);
+
+    expect(parseGuestList(csv(HEADER, line))).toHaveLength(1);
+  });
+
+  it('reads RoomID "1.0" as cottage 1', () => {
+    const [booking] = parseGuestList(csv(HEADER, row('A/1', '1.0', '01/12/2026', '04/12/2026')));
+
+    expect(booking?.cottageNumber).toBe(1);
+  });
+
+  it('reads dd/MM/yyyy dates as ISO dates, day first', () => {
+    const [booking] = parseGuestList(csv(HEADER, row('A/1', '3', '02/11/2026', '12/11/2026')));
+
+    expect(booking).toMatchObject({ arrivalDate: '2026-11-02', departureDate: '2026-11-12' });
+  });
+
+  it('fails with a clear message naming every missing required column', () => {
+    const header = HEADER.replace('Departure,', '').replace('RoomID,', '');
+
+    expect(() => parseGuestList(csv(header))).toThrow(GuestListError);
+    expect(() => parseGuestList(csv(header))).toThrow(
+      'Missing required column(s): Departure, RoomID',
+    );
+  });
+
+  it('fails with the line number on a value it cannot read', () => {
+    const text = csv(
+      HEADER,
+      row('A/1', '3', '01/12/2026', '04/12/2026'),
+      row('B/1', 'x', '01/12/2026', '04/12/2026'),
+    );
+
+    expect(() => parseGuestList(text)).toThrow(GuestListError);
+    expect(() => parseGuestList(text)).toThrow('line 3: RoomID "x" is not a cottage number');
+  });
+
+  it('fails with the line number on a date that is not dd/MM/yyyy or not a calendar day', () => {
+    const notDdMm = csv(HEADER, row('A/1', '3', '2026-12-01', '04/12/2026'));
+    const noSuchDay = csv(HEADER, row('A/1', '3', '01/12/2026', '31/02/2027'));
+
+    expect(() => parseGuestList(notDdMm)).toThrow(
+      'line 2: Arrival "2026-12-01 00:00:00" is not a dd/MM/yyyy date',
+    );
+    expect(() => parseGuestList(noSuchDay)).toThrow(
+      'line 2: Departure "31/02/2027 00:00:00" is not a calendar day',
+    );
+  });
+
+  it('reports a malformed CSV (an unclosed quote) as a GuestListError', () => {
+    const text = csv(HEADER, row('A/1', '3', '01/12/2026', '04/12/2026').replace('"A/1"', '"A/1'));
+
+    expect(() => parseGuestList(text)).toThrow(GuestListError);
+  });
+
+  it('keeps only BookRef, Arrival, Departure and RoomID; every other column is skipped while parsing', () => {
+    // csv-parse never builds an object field for a column mapped to false, so GuestName, rates, totals,
+    // GDS/CRS refs and channel are never read into the records (§8, CLAUDE.md privacy).
+    expect(guestListColumns(HEADER.split(','))).toEqual([
+      'BookRef',
+      false,
+      false,
+      'Arrival',
+      'Departure',
+      'RoomID',
+      ...Array<false>(15).fill(false),
+    ]);
+  });
+
+  it('returns nothing from the private columns: no guest name, rate, total or GDS/CRS ref', () => {
+    const serialised = JSON.stringify(
+      parseGuestList(csv(HEADER, row('A/1', '3', '01/12/2026', '04/12/2026'))),
+    );
+
+    for (const privateValue of ['Guest X', '99.000', '199.000', 'GDS99999', 'CRS99999']) {
+      expect(serialised).not.toContain(privateValue);
+    }
+  });
+});
