@@ -72,7 +72,7 @@ Tests reference rule and invariant IDs **in the test title**, so the traceabilit
   `invariants 11, 12`, `Invariant 11` or `inv 11`. Such near misses are reported as non-conforming.
 - IDs in a `describe` title are context for the reader and are never counted.
 - A test that references an ID that doesn't exist in `domain-model.md` makes `pnpm test:matrix` fail.
-- Tests without any ID (e.g. the package smoke test) are allowed, and they are listed in the matrix.
+- Tests without any ID (e.g. the max-flow unit tests in `test/unit/`) are allowed, and they are listed in the matrix.
 
 ## Traceability is not adequacy
 
@@ -93,7 +93,7 @@ TypeScript file directly with Node's built-in type stripping. `.nvmrc` stays on 
 | Everything required before a commit | `pnpm verify` | lint + typecheck + arch + unit/property tests |
 | Lint / types | `pnpm lint`, `pnpm typecheck` | |
 | Unit + property tests | `pnpm test` | all workspace packages |
-| One domain test file | `pnpm --filter @turnday/domain exec vitest run src/R5a.time-overrides.test.ts` | |
+| One domain test file | `pnpm --filter @turnday/domain exec vitest run test/rules/R5a.time-overrides.test.ts` | |
 | Domain coverage | `pnpm --filter @turnday/domain test:coverage` | line/branch coverage, not mutation |
 | Architecture | `pnpm arch` | |
 | Traceability matrix | `pnpm test:matrix` | runs the domain tests, writes `docs/traceability.md`; commit the result |

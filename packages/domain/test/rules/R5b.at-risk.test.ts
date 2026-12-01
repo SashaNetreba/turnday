@@ -1,16 +1,10 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import type { Booking, CleaningTask, TimeOverride } from './index.js';
-import { deriveCleaningTasks, localDate, localTime } from './index.js';
-import {
-  booking,
-  bookingArb,
-  seedConfig,
-  seedCottages,
-  timeArb,
-  weekArb,
-} from './test-fixtures.js';
+import type { Booking, CleaningTask, TimeOverride } from '../../src/index.js';
+import { deriveCleaningTasks, localDate, localTime } from '../../src/index.js';
+import { booking, bookingArb, seedConfig, seedCottages, timeArb } from '../support/bookings.js';
+import { weekArb } from '../support/weeks.js';
 
 const cottages = seedCottages();
 const config = seedConfig();

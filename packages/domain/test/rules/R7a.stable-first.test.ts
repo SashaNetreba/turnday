@@ -1,22 +1,20 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import type { Booking, CleaningTask, Housekeeper, WeekSchedule } from './index.js';
-import { addDays, deriveCleaningTasks, localDate, scheduleWeek } from './index.js';
+import type { Booking, CleaningTask, Housekeeper, WeekSchedule } from '../../src/index.js';
+import { addDays, deriveCleaningTasks, localDate, scheduleWeek } from '../../src/index.js';
+import { departure, seedConfig, seedCottages } from '../support/bookings.js';
 import {
   availableAllWeek,
   deferrableFallbackWeekArb,
-  departure,
   housekeeper,
   mondayTeamWeekArb,
   reserveFallbackWeekArb,
   reserveLimitWeekArb,
-  seedConfig,
-  seedCottages,
   stableFirstTeamWeekArb,
   teamWeekScenarioArb,
   type TeamWeekScenario,
-} from './test-fixtures.js';
+} from '../support/teams.js';
 
 const cottages = seedCottages(); // 1–10 STABLE; 11, 12, 15 PREMIUM
 const config = seedConfig(); // workdayStart 10:00, STABLE 270, PREMIUM 300, check-in 16:00

@@ -1,18 +1,10 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import type { Booking, CleaningTask, Headcount, PlanningWeek, WeekPlan } from './index.js';
-import { deriveCleaningTasks, localDate, planWeek } from './index.js';
-import {
-  booking,
-  bookingArb,
-  headcountArb,
-  headcountFor,
-  planningScenarioArb,
-  seedConfig,
-  seedCottages,
-  weekArb,
-} from './test-fixtures.js';
+import type { Booking, CleaningTask, Headcount, PlanningWeek, WeekPlan } from '../../src/index.js';
+import { deriveCleaningTasks, localDate, planWeek } from '../../src/index.js';
+import { booking, bookingArb, seedConfig, seedCottages } from '../support/bookings.js';
+import { headcountArb, headcountFor, planningScenarioArb, weekArb } from '../support/weeks.js';
 
 const cottages = seedCottages();
 const config = seedConfig();

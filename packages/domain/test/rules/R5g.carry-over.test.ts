@@ -1,7 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import type { Booking, CleaningTask, Headcount, PlanningWeek, WeekPlan } from './index.js';
+import type { Booking, CleaningTask, Headcount, PlanningWeek, WeekPlan } from '../../src/index.js';
 import {
   addDays,
   daysOf,
@@ -9,23 +9,27 @@ import {
   localDate,
   planWeek,
   scheduleWeek,
-} from './index.js';
+} from '../../src/index.js';
 import {
   bookingArb,
-  carriedDeadlineWeekArb,
   departure,
-  headcountArb,
-  headcountFor,
   lastStay,
   seedConfig,
   seedCottages,
   stay,
   turnover,
+} from '../support/bookings.js';
+import {
+  carriedDeadlineWeekArb,
   twoWeekTeamArb,
+  type CarriedDeadlineWeekScenario,
+} from '../support/teams.js';
+import {
+  headcountArb,
+  headcountFor,
   weekArb,
   weekBoundaryTwoWeekScenarioArb,
-  type CarriedDeadlineWeekScenario,
-} from './test-fixtures.js';
+} from '../support/weeks.js';
 
 const cottages = seedCottages();
 const config = seedConfig(); // workdayStart 10:00, STABLE 270, check-in 16:00

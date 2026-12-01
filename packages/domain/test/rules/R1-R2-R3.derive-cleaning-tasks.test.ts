@@ -1,9 +1,9 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import type { Booking, BookingStatus, CleaningTask, PlanningWeek } from './index.js';
-import { addDays, contains, daysOf, deriveCleaningTasks, localDate } from './index.js';
-import { booking, seedConfig, seedCottages } from './test-fixtures.js';
+import type { Booking, BookingStatus, CleaningTask, PlanningWeek } from '../../src/index.js';
+import { addDays, contains, daysOf, deriveCleaningTasks, localDate } from '../../src/index.js';
+import { booking, seedConfig, seedCottages } from '../support/bookings.js';
 
 const week: PlanningWeek = { start: localDate('2026-11-16') }; // Mon 16 – Sun 22 Nov 2026
 const cottages = seedCottages();

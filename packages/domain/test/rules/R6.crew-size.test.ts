@@ -1,17 +1,14 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import { deriveCleaningTasks, localDate, localTime, scheduleWeek } from './index.js';
+import { deriveCleaningTasks, localDate, localTime, scheduleWeek } from '../../src/index.js';
+import { booking, seedConfig, seedCottages, turnover } from '../support/bookings.js';
 import {
   availableAllWeek,
-  booking,
   housekeeper,
-  seedConfig,
-  seedCottages,
   stableFirstTeamWeekArb,
   teamWeekScenarioArb,
-  turnover,
-} from './test-fixtures.js';
+} from '../support/teams.js';
 
 const cottages = seedCottages();
 const config = seedConfig();

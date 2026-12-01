@@ -1,9 +1,9 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import type { Availability, Housekeeper } from './index.js';
-import { deriveHeadcount, localDate } from './index.js';
-import { availabilityScenarioArb, availableAllWeek, housekeeper } from './test-fixtures.js';
+import type { Availability, Housekeeper } from '../../src/index.js';
+import { deriveHeadcount, localDate } from '../../src/index.js';
+import { availabilityScenarioArb, availableAllWeek, housekeeper } from '../support/teams.js';
 
 const week = { start: localDate('2026-11-30') }; // Mon 30 Nov – Sun 6 Dec 2026
 const MONDAY = '2026-11-30';

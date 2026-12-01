@@ -1,7 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import type { Booking, Housekeeper, PlanningWeek, WeekSchedule } from './index.js';
+import type { Booking, Housekeeper, PlanningWeek, WeekSchedule } from '../../src/index.js';
 import {
   daysOf,
   deriveCleaningTasks,
@@ -9,7 +9,8 @@ import {
   localDate,
   planWeek,
   scheduleWeek,
-} from './index.js';
+} from '../../src/index.js';
+import { seedConfig, seedCottages, turnover } from '../support/bookings.js';
 import {
   availableAllWeek,
   busyTeamWeekArb,
@@ -17,13 +18,10 @@ import {
   fullAvailabilityTeamWeekArb,
   housekeeper,
   reserveLimitWeekArb,
-  seedConfig,
-  seedCottages,
   smallTeamWeekArb,
   teamWeekScenarioArb,
-  turnover,
   type TeamWeekScenario,
-} from './test-fixtures.js';
+} from '../support/teams.js';
 
 const cottages = seedCottages();
 const config = seedConfig(); // workdayStart 10:00, STABLE 270, PREMIUM 300, check-in 16:00

@@ -12,7 +12,8 @@ The testing principles behind them are in `docs/test-strategy.md`; this skill do
    short bold label: `- **R16. Name.** …`. The traceability test (`tools/traceability/src/matrix.test.ts`) fails for a
    §4 rule without a label. If it changes an existing rule, edit that rule in place.
 2. **Update the doc first**: the rule text, any entity field it needs, and an invariant in §6 if the rule must hold for every schedule. Show the user the diff of the doc and wait for a yes.
-3. **Write failing tests** in `packages/domain`:
+3. **Write failing tests** in `packages/domain/test/rules/` (file `R<id>.<topic>.test.ts`; fixtures in
+   `test/support/` — `bookings`, `weeks`, `teams`):
    - an example-based test for the rule,
    - if you added an invariant, a property-based test (fast-check) for it.
 
@@ -24,7 +25,8 @@ The testing principles behind them are in `docs/test-strategy.md`; this skill do
 
    Run them and confirm they fail for the right reason. A red run against a stub or a missing function does not
    prove a criterion; step 5 does.
-4. **Implement** the smallest change in `packages/domain` that makes them pass. No I/O, no framework imports, no `Date.now()`.
+4. **Implement** the smallest change in `packages/domain/src` that makes them pass, in the folder of the pipeline step
+   (`time`, `tasks`, `staff`, `plan`, `assign`; imports only go down, ADR 0005). No I/O, no framework imports, no `Date.now()`.
 5. **One mutant per rule criterion, in the real code.** For each criterion of the rule (each condition, tie-break or
    exception in its text), break exactly that criterion in the domain code, show which test goes red, revert. A
    criterion no mutant turns red is not proven, whatever the matrix says.

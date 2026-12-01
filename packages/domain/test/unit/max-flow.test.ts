@@ -1,7 +1,7 @@
 // Unit tests for the max-flow helper behind R11 (internal, not a business rule — no rule ID in the titles).
 import { describe, expect, it } from 'vitest';
 
-import { feasibleFlow, maxFlow, type BoundedEdge, type Edge } from './assign/max-flow.js';
+import { feasibleFlow, maxFlow, type BoundedEdge, type Edge } from '../../src/assign/max-flow.js';
 
 const e = (from: number, to: number, capacity: number): Edge => ({ from, to, capacity });
 const b = (from: number, to: number, lower: number, upper: number): BoundedEdge => ({
