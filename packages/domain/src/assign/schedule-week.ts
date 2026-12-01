@@ -1,18 +1,24 @@
+import { deriveHeadcount } from '../plan/derive-headcount.js';
+import {
+  byPriorityOn,
+  fitsOn,
+  planDays,
+  type Shortfall,
+  type WeekPlan,
+} from '../plan/plan-week.js';
+import type { Availability } from '../staff/availability.js';
+import type { Housekeeper } from '../staff/housekeeper.js';
+import type { CleaningTask } from '../tasks/cleaning-task.js';
+import type { SchedulingConfig } from '../tasks/scheduling-config.js';
+import { addDays } from '../time/local-date.js';
+import { DAYS_IN_PLANNING_WEEK, lastDayOf, type PlanningWeek } from '../time/planning-week.js';
 import {
   assignCottages,
   isStable,
   swapWithReserves,
   type WorkingRegular,
 } from './assign-cottages.js';
-import type { Availability } from './availability.js';
-import type { CleaningTask } from './cleaning-task.js';
-import { deriveHeadcount } from './derive-headcount.js';
 import { chooseRegulars, MAX_SHIFTS } from './even-distribution.js';
-import type { Housekeeper } from './housekeeper.js';
-import { addDays } from './local-date.js';
-import { byPriorityOn, fitsOn, planDays, type Shortfall, type WeekPlan } from './plan-week.js';
-import { DAYS_IN_PLANNING_WEEK, lastDayOf, type PlanningWeek } from './planning-week.js';
-import type { SchedulingConfig } from './scheduling-config.js';
 import { weekendAlternatives, type WeekendAlternative } from './weekend-alternative.js';
 
 /** Who cleans a staffed task (docs/domain-model.md §3). */

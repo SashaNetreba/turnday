@@ -11,7 +11,7 @@ Which tests cover which rule is listed in the generated [traceability matrix](tr
 | Static | Types are sound (`strict`, no `any`), lint rules hold, the domain never reads the system clock | TypeScript, ESLint (`strictTypeChecked`, `no-restricted-syntax` for `Date.now()` and argument-less `new Date()`) | exists | `pnpm lint`, `pnpm typecheck` |
 | Unit — example | One rule, one concrete scenario with readable dates and times (e.g. "Fri 13 Nov, cottage 5") | Vitest | exists | `pnpm test` |
 | Property-based | An invariant from §6 holds for any generated week of bookings and overrides | Vitest + fast-check | exists | `pnpm test` |
-| Architecture | `packages/domain` stays pure: no apps, Prisma, NestJS, React or Node built-ins; no cycles | dependency-cruiser | exists | `pnpm arch` |
+| Architecture | `packages/domain` stays pure: no apps, Prisma, NestJS, React or Node built-ins; no cycles; folders depend one way (`time ← tasks, staff ← plan ← assign`, ADR 0005) | dependency-cruiser | exists | `pnpm arch` |
 | Traceability | Every rule and invariant is linked to passing tests; uncovered ones are listed | `tools/traceability` (Vitest JSON report + domain-model.md) | exists | `pnpm test:matrix` |
 | Mutation | Tests actually fail when domain code is changed — no vacuous passes | Stryker (ADR 0002) | planned | — |
 | Integration | Adapters work against real infrastructure: Prisma on PostgreSQL, RezLynx CSV importer on `tests/fixtures/*.sample.csv` | Vitest + Testcontainers | planned | — |

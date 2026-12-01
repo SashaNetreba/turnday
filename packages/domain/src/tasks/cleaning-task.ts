@@ -1,6 +1,6 @@
 import type { CottageType } from './cottage.js';
-import type { LocalDate } from './local-date.js';
-import type { LocalDateTime } from './local-date-time.js';
+import type { LocalDate } from '../time/local-date.js';
+import type { LocalDateTime } from '../time/local-date-time.js';
 
 /** Derived from bookings, never entered manually. */
 export interface CleaningTask {

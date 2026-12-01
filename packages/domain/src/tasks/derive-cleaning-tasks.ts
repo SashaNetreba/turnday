@@ -1,10 +1,10 @@
 import type { Booking } from './booking.js';
 import type { CleaningTask } from './cleaning-task.js';
 import type { Cottage, CottageType } from './cottage.js';
-import { atTime, minutesBetween, type LocalDateTime } from './local-date-time.js';
-import type { LocalDate } from './local-date.js';
-import type { LocalTime } from './local-time.js';
-import { contains, type PlanningWeek } from './planning-week.js';
+import { atTime, minutesBetween, type LocalDateTime } from '../time/local-date-time.js';
+import type { LocalDate } from '../time/local-date.js';
+import type { LocalTime } from '../time/local-time.js';
+import { contains, type PlanningWeek } from '../time/planning-week.js';
 import type { SchedulingConfig } from './scheduling-config.js';
 import type { TimeOverride } from './time-override.js';
 

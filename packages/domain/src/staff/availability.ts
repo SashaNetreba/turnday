@@ -1,4 +1,4 @@
-import type { LocalDate } from './local-date.js';
+import type { LocalDate } from '../time/local-date.js';
 
 /** R10: required for every active housekeeper on every day of the planning week, reserves included. */
 export interface Availability {

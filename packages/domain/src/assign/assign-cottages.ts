@@ -2,7 +2,7 @@
  * R7a: which cottage each working housekeeper cleans, once day planning (R5c–R5g, R10b) has fixed the day's tasks
  * and R11 has fixed who works. Never changes what is staffed, nor who works (invariant 18). Internal to the domain.
  */
-import type { CleaningTask } from './cleaning-task.js';
+import type { CleaningTask } from '../tasks/cleaning-task.js';
 
 /** A regular R11 chose for the day, with this week's counts before today. */
 export interface WorkingRegular {

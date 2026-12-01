@@ -1,8 +1,7 @@
-import type { Availability } from './availability.js';
-import type { Housekeeper } from './housekeeper.js';
+import type { Availability } from '../staff/availability.js';
+import type { Housekeeper } from '../staff/housekeeper.js';
+import { contains, daysOf, type PlanningWeek } from '../time/planning-week.js';
 import type { Headcount } from './plan-week.js';
-import { contains, daysOf, type PlanningWeek } from './planning-week.js';
-
 export interface DeriveHeadcountInput {
   readonly housekeepers: readonly Housekeeper[];
   readonly availability: readonly Availability[];

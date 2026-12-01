@@ -19,6 +19,8 @@ packages/<adapter> adapters, one workspace package each: Prisma/PostgreSQL, RezL
 
 Hard rules:
 - `packages/domain` must not import from `apps/*`, Prisma, NestJS, React or Node built-ins (`fs`, `http`). This is enforced by dependency-cruiser in CI — never weaken that config to make a build pass.
+- Domain folders depend one way: `time ← tasks, staff ← plan ← assign` (a step may import any lower step; `tasks` and
+  `staff` never import each other). Enforced by dependency-cruiser (`pnpm arch`, rules `domain-*`, ADR 0005).
 - The domain talks to the outside world only through **ports** (interfaces) defined in `packages/domain`. Adapters implement them.
 - Time is passed in, never read from the system inside the domain. A `Clock` port is planned; it comes with the
   API/adapters. Store UTC, display Europe/London.

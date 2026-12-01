@@ -1,4 +1,4 @@
-import type { LocalTime } from './local-time.js';
+import type { LocalTime } from '../time/local-time.js';
 
 export type TimeOverrideKind = 'LATE_CHECKOUT' | 'EARLY_CHECKIN';
 

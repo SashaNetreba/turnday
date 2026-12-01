@@ -1,14 +1,14 @@
-import type { CleaningTask } from './cleaning-task.js';
-import { atTime, minutesBetween } from './local-date-time.js';
-import { addDays, followingMonday, isWeekend, type LocalDate } from './local-date.js';
+import type { CleaningTask } from '../tasks/cleaning-task.js';
+import type { SchedulingConfig } from '../tasks/scheduling-config.js';
+import { atTime, minutesBetween } from '../time/local-date-time.js';
+import { addDays, followingMonday, isWeekend, type LocalDate } from '../time/local-date.js';
 import {
   DAYS_IN_PLANNING_WEEK,
   contains,
   daysOf,
   lastDayOf,
   type PlanningWeek,
-} from './planning-week.js';
-import type { SchedulingConfig } from './scheduling-config.js';
+} from '../time/planning-week.js';
 
 /**
  * R10a: housekeepers available on one date — input to planning, one entry for every day of the week.

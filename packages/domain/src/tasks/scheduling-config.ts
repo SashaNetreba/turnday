@@ -1,5 +1,5 @@
 import type { CottageType } from './cottage.js';
-import type { LocalTime } from './local-time.js';
+import type { LocalTime } from '../time/local-time.js';
 
 /** Planning values supplied by the caller (seed in docs/domain-model.md §3) — never hard-coded in the domain. */
 export interface SchedulingConfig {

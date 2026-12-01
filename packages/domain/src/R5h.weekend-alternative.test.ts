@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Assignment, Booking, Housekeeper, WeekSchedule } from './index.js';
 import { addDays, deriveCleaningTasks, localDate, scheduleWeek } from './index.js';
-import { assignPeople } from './schedule-week.js';
+import { assignPeople } from './assign/schedule-week.js';
 import {
   availableAllWeek,
   busyTeamWeekArb,

@@ -2,13 +2,13 @@
  * R5h: a weekday on which a free reserve could have cleaned a task that was deferred onto Saturday or Sunday.
  * A suggestion for the manager — the schedule itself is not changed. Internal to the domain.
  */
-import type { CleaningTask } from './cleaning-task.js';
+import { byPriorityOn } from '../plan/plan-week.js';
+import type { Housekeeper } from '../staff/housekeeper.js';
+import type { CleaningTask } from '../tasks/cleaning-task.js';
+import type { SchedulingConfig } from '../tasks/scheduling-config.js';
+import { addDays, isWeekend, type LocalDate } from '../time/local-date.js';
+import { lastDayOf, type PlanningWeek } from '../time/planning-week.js';
 import { MAX_SHIFTS } from './even-distribution.js';
-import type { Housekeeper } from './housekeeper.js';
-import { addDays, isWeekend, type LocalDate } from './local-date.js';
-import { byPriorityOn } from './plan-week.js';
-import { lastDayOf, type PlanningWeek } from './planning-week.js';
-import type { SchedulingConfig } from './scheduling-config.js';
 
 /** R5h: the earliest weekday a reserve was free, and that reserve (`requiredCrewSize` ids). */
 export interface WeekendAlternative {

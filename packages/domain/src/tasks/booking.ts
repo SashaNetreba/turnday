@@ -1,5 +1,5 @@
-import type { LocalDate } from './local-date.js';
-import type { LocalTime } from './local-time.js';
+import type { LocalDate } from '../time/local-date.js';
+import type { LocalTime } from '../time/local-time.js';
 
 export type BookingStatus = 'CONFIRMED' | 'CHECKED_OUT' | 'CANCELLED';
 
