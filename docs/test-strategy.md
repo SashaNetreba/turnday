@@ -11,7 +11,7 @@ Which tests cover which rule is listed in the generated [traceability matrix](tr
 | Static | Types are sound (`strict`, no `any`), lint rules hold, the domain never reads the system clock | TypeScript, ESLint (`strictTypeChecked`, `no-restricted-syntax` for `Date.now()` and argument-less `new Date()`) | exists | `pnpm lint`, `pnpm typecheck` |
 | Unit — example | One rule, one concrete scenario with readable dates and times (e.g. "Fri 13 Nov, cottage 5") | Vitest | exists | `pnpm test` |
 | Property-based | An invariant from §6 holds for any generated week of bookings and overrides | Vitest + fast-check | exists | `pnpm test` |
-| Architecture | `packages/domain` stays pure: no apps, Prisma, NestJS, React or Node built-ins; no cycles | dependency-cruiser | exists | `pnpm arch` |
+| Architecture | `packages/domain` stays pure: no apps, Prisma, NestJS, React or Node built-ins; no cycles; folders depend one way (`time ← tasks, staff ← plan ← assign`, ADR 0005) | dependency-cruiser | exists | `pnpm arch` |
 | Traceability | Every rule and invariant is linked to passing tests; uncovered ones are listed | `tools/traceability` (Vitest JSON report + domain-model.md) | exists | `pnpm test:matrix` |
 | Mutation | Tests actually fail when domain code is changed — no vacuous passes | Stryker (ADR 0002) | planned | — |
 | Integration | Adapters work against real infrastructure: Prisma on PostgreSQL, RezLynx CSV importer on `tests/fixtures/*.sample.csv` | Vitest + Testcontainers | planned | — |
@@ -72,7 +72,7 @@ Tests reference rule and invariant IDs **in the test title**, so the traceabilit
   `invariants 11, 12`, `Invariant 11` or `inv 11`. Such near misses are reported as non-conforming.
 - IDs in a `describe` title are context for the reader and are never counted.
 - A test that references an ID that doesn't exist in `domain-model.md` makes `pnpm test:matrix` fail.
-- Tests without any ID (e.g. the package smoke test) are allowed, and they are listed in the matrix.
+- Tests without any ID (e.g. the max-flow unit tests in `test/unit/`) are allowed, and they are listed in the matrix.
 
 ## Traceability is not adequacy
 
@@ -93,7 +93,7 @@ TypeScript file directly with Node's built-in type stripping. `.nvmrc` stays on 
 | Everything required before a commit | `pnpm verify` | lint + typecheck + arch + unit/property tests |
 | Lint / types | `pnpm lint`, `pnpm typecheck` | |
 | Unit + property tests | `pnpm test` | all workspace packages |
-| One domain test file | `pnpm --filter @turnday/domain exec vitest run src/R5a.time-overrides.test.ts` | |
+| One domain test file | `pnpm --filter @turnday/domain exec vitest run test/rules/R5a.time-overrides.test.ts` | |
 | Domain coverage | `pnpm --filter @turnday/domain test:coverage` | line/branch coverage, not mutation |
 | Architecture | `pnpm arch` | |
 | Traceability matrix | `pnpm test:matrix` | runs the domain tests, writes `docs/traceability.md`; commit the result |

@@ -24,6 +24,35 @@ module.exports = {
       from: { path: '^packages/domain/' },
       to: { dependencyTypes: ['core'] },
     },
+    // Domain folders depend one way (ADR 0005): time ← tasks, staff ← plan ← assign.
+    {
+      name: 'domain-time-is-bottom',
+      comment: 'src/time/ is the lowest step: it imports no other domain folder (ADR 0005).',
+      severity: 'error',
+      from: { path: '^packages/domain/src/time/' },
+      to: { path: '^packages/domain/src/(tasks|staff|plan|assign)/' },
+    },
+    {
+      name: 'domain-tasks-staff-not-up',
+      comment: 'src/tasks/ and src/staff/ must not import plan/ or assign/ (ADR 0005).',
+      severity: 'error',
+      from: { path: '^packages/domain/src/(tasks|staff)/' },
+      to: { path: '^packages/domain/src/(plan|assign)/' },
+    },
+    {
+      name: 'domain-tasks-staff-siblings',
+      comment: 'src/tasks/ and src/staff/ are siblings and never import each other (ADR 0005).',
+      severity: 'error',
+      from: { path: '^packages/domain/src/(tasks|staff)/' },
+      to: { path: '^packages/domain/src/(tasks|staff)/', pathNot: '^packages/domain/src/$1/' },
+    },
+    {
+      name: 'domain-plan-not-to-assign',
+      comment: 'src/plan/ must not import assign/: days are planned before people (ADR 0004/0005).',
+      severity: 'error',
+      from: { path: '^packages/domain/src/plan/' },
+      to: { path: '^packages/domain/src/assign/' },
+    },
     {
       name: 'no-circular',
       severity: 'error',

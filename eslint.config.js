@@ -47,7 +47,7 @@ export default tseslint.config(
   },
   {
     // CLAUDE.md: time is passed in, never read from the system in the domain (Clock port planned, comes with the API/adapters).
-    files: ['packages/domain/src/**/*.ts'],
+    files: ['packages/domain/{src,test}/**/*.ts'],
     rules: {
       'no-restricted-syntax': [
         'error',

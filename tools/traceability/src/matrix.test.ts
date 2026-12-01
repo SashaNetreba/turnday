@@ -327,7 +327,7 @@ describe('collectTests', () => {
   const report: VitestReport = {
     testResults: [
       {
-        name: '/home/ci/turnday/packages/domain/src/R5a.test.ts',
+        name: '/home/ci/turnday/packages/domain/test/rules/R5a.test.ts',
         assertionResults: [
           { ancestorTitles: ['R5a — precedence'], title: 'R5a: x', status: 'passed' },
         ],
@@ -338,7 +338,7 @@ describe('collectTests', () => {
   it('turns absolute report paths into repo-relative POSIX paths', () => {
     expect(collectTests(report, '/home/ci/turnday')).toEqual([
       {
-        file: 'packages/domain/src/R5a.test.ts',
+        file: 'packages/domain/test/rules/R5a.test.ts',
         ancestorTitles: ['R5a — precedence'],
         title: 'R5a: x',
         status: 'passed',
@@ -350,11 +350,11 @@ describe('collectTests', () => {
     const win: VitestReport = {
       testResults: [
         {
-          name: 'C:\\turnday\\packages\\domain\\src\\a.test.ts',
+          name: 'C:\\turnday\\packages\\domain\\test\\rules\\a.test.ts',
           assertionResults: [{ ancestorTitles: [], title: 'R1: x', status: 'passed' }],
         },
       ],
     };
-    expect(collectTests(win, 'C:\\turnday')[0]?.file).toBe('packages/domain/src/a.test.ts');
+    expect(collectTests(win, 'C:\\turnday')[0]?.file).toBe('packages/domain/test/rules/a.test.ts');
   });
 });
