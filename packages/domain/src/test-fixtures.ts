@@ -626,6 +626,114 @@ const teamArb = (
       }));
   });
 
+/** Two chained planning weeks for one team: the bookings span both weeks; availability is given per week. */
+export interface TwoWeekTeamScenario {
+  readonly housekeepers: Housekeeper[];
+  readonly bookings: Booking[];
+  readonly weeks: readonly { readonly week: PlanningWeek; readonly availability: Availability[] }[];
+}
+
+/**
+ * Two chained weeks (any start) for the assignment step over the week boundary (R5g, invariant 1). Teams: mostly
+ * small (1–4 regulars, 0–2 reserves), so short days are common; one in four realistic (5–6 regulars, 1–2 reserves —
+ * the resort has 5 + 1). Random availability in each week, up to 25 departures over both weeks with week 1's last day
+ * weighted up and the next guest the same day, 1–3 days later or never — so week 1 often carries tasks into week 2.
+ */
+export const twoWeekTeamArb: fc.Arbitrary<TwoWeekTeamScenario> = weekArb.chain((w1) =>
+  fc
+    .oneof(
+      {
+        weight: 3,
+        arbitrary: fc.tuple(fc.integer({ min: 1, max: 4 }), fc.integer({ min: 0, max: 2 })),
+      },
+      {
+        weight: 1,
+        arbitrary: fc.tuple(fc.integer({ min: 5, max: 6 }), fc.integer({ min: 1, max: 2 })),
+      },
+    )
+    .chain(([nRegular, nReserve]) => {
+      const w2: PlanningWeek = { start: addDays(w1.start, 7) };
+      const housekeepers = [
+        ...Array.from({ length: nRegular }, (_, i) => housekeeper(`H${String(i)}`)),
+        ...Array.from({ length: nReserve }, (_, i) =>
+          housekeeper(`R${String(i)}`, { reserve: true }),
+        ),
+      ];
+      const ids = housekeepers.map((h) => h.id);
+      const departures = fc.array(
+        fc.record({
+          cottage: teamCottageArb,
+          outOffset: fc.oneof(fc.integer({ min: 0, max: 13 }), fc.constant(6)), // 6 = week 1's last day
+          next: fc.oneof(
+            fc.constant<'SAME_DAY'>('SAME_DAY'),
+            fc.constant<'NONE'>('NONE'),
+            fc.integer({ min: 1, max: 3 }),
+          ),
+        }),
+        { maxLength: 25 },
+      );
+      return fc
+        .tuple(teamAvailabilityArb(w1, ids), teamAvailabilityArb(w2, ids), departures)
+        .map(([a1, a2, deps]) => ({
+          housekeepers,
+          bookings: teamBookings(w1, deps),
+          weeks: [
+            { week: w1, availability: a1 },
+            { week: w2, availability: a2 },
+          ],
+        }));
+    }),
+);
+
+/** A team week plus bookings for tasks carried in from the previous week (R5g). */
+export interface CarriedDeadlineWeekScenario extends TeamWeekScenario {
+  /** Departures on the previous week's last 3 days; each cottage's next guest arrives on `week.start`. */
+  readonly carriedBookings: Booking[];
+}
+
+/**
+ * Team weeks (any start) with 2–8 carried tasks for the DEADLINE_PASSED order (R5g, invariant 7). Teams: mostly small
+ * (1–4 regulars, 0–2 reserves), one in four realistic (5–6 regulars, 1–2 reserves — the resort has 5 + 1); up to 15
+ * departures in the week. Carried: cottage × day −3…−1 (no duplicates; a cottage may depart on two days), the next
+ * guest on the week's first day with one check-in per cottage from a short list, so deadlines tie and most no longer
+ * fit (10:00 + 270 / 300 min) → several DEADLINE_PASSED, some still waiting.
+ */
+export const carriedDeadlineWeekArb: fc.Arbitrary<CarriedDeadlineWeekScenario> = fc
+  .tuple(
+    fc.oneof(
+      {
+        weight: 3,
+        arbitrary: weekArb.chain((w) => teamArb(w, { min: 1, max: 4 }, { min: 0, max: 2 }, 15)),
+      },
+      {
+        weight: 1,
+        arbitrary: weekArb.chain((w) => teamArb(w, { min: 5, max: 6 }, { min: 1, max: 2 }, 15)),
+      },
+    ),
+    fc.uniqueArray(fc.tuple(teamCottageArb, fc.integer({ min: -3, max: -1 })), {
+      minLength: 2,
+      maxLength: 8,
+      selector: ([cottage, offset]) => `${String(cottage)}@${String(offset)}`,
+    }),
+    fc.func(fc.constantFrom('11:00', '12:00', '13:00', '14:30', '14:50', '15:00', '16:00')),
+  )
+  .map(([scenario, carried, checkinOf]) => {
+    const start = scenario.week.start;
+    const outs = carried.map(([cottage, offset]) =>
+      booking(
+        `OUT/${String(cottage)}@${String(offset)}`,
+        cottage,
+        addDays(start, offset - 3),
+        addDays(start, offset),
+      ),
+    );
+    const ins = [...new Set(carried.map(([cottage]) => cottage))].map((cottage) => ({
+      ...booking(`IN/${String(cottage)}`, cottage, start, addDays(start, 7)),
+      checkinTime: localTime(checkinOf(cottage)),
+    }));
+    return { ...scenario, carriedBookings: [...outs, ...ins] };
+  });
+
 /**
  * Team weeks for the assignment properties: (a) broad — 1–8 regulars, 0–2 reserves, up to 25 departures, any week
  * start; (b) reserve-heavy — 1–2 regulars, 2 reserves, so days run out of regulars and reserves get called.
@@ -634,6 +742,160 @@ const teamArb = (
 export const teamWeekScenarioArb: fc.Arbitrary<TeamWeekScenario> = fc.oneof(
   weekArb.chain((w) => teamArb(w, { min: 1, max: 8 }, { min: 0, max: 2 }, 25)),
   weekArb.chain((w) => teamArb(w, { min: 1, max: 2 }, { min: 2, max: 2 }, 20)),
+);
+
+/**
+ * Monday–Sunday weeks with realistic full days (invariant 9): 6 regulars H0–H5 and 1–2 reserves. On a random set of
+ * days all six regulars are available and 7–10 cottages depart: 3–6 with the next guest the same day (cannot wait)
+ * and the rest with the next guest 1–3 days later or none (can wait) — so the day has 6 regular places, all filled,
+ * and tasks are deferred past it. Other days: random availability, no departures. Reserves: random availability.
+ * Cottages are reused on several days, so stays may overlap (as in the other team generators).
+ */
+const realisticFullDayWeekArb: fc.Arbitrary<TeamWeekScenario> = fc
+  .tuple(
+    fc.integer({ min: 1, max: 2 }),
+    fc.array(fc.boolean(), { minLength: 7, maxLength: 7 }),
+    fc.array(
+      fc.record({
+        sameDay: fc.integer({ min: 3, max: 6 }),
+        extra: fc.integer({ min: 0, max: 3 }),
+        waiting: fc.array(fc.option(fc.integer({ min: 1, max: 3 }), { nil: undefined }), {
+          minLength: 4,
+          maxLength: 4,
+        }),
+      }),
+      { minLength: 7, maxLength: 7 },
+    ),
+  )
+  .chain(([nReserve, fullDays, perDay]) => {
+    const week: PlanningWeek = { start: propertyBase };
+    const housekeepers = [
+      ...Array.from({ length: 6 }, (_, i) => housekeeper(`H${String(i)}`)),
+      ...Array.from({ length: nReserve }, (_, i) =>
+        housekeeper(`R${String(i)}`, { reserve: true }),
+      ),
+    ];
+    const days = daysOf(week);
+    return teamAvailabilityArb(
+      week,
+      housekeepers.map((h) => h.id),
+    ).map((random) => ({
+      week,
+      housekeepers,
+      availability: random.map((a) =>
+        !a.housekeeperId.startsWith('R') && fullDays[days.indexOf(a.date)] === true
+          ? { ...a, available: true }
+          : a,
+      ),
+      bookings: days.flatMap((day, d) => {
+        const plan = perDay[d];
+        if (fullDays[d] !== true || plan === undefined) return [];
+        // 7–10 departures: `sameDay` turnovers, then 7 − sameDay + extra (at most 4) that can wait.
+        const waiting = plan.waiting.slice(0, Math.min(4, 7 - plan.sameDay + plan.extra));
+        return [
+          ...Array.from({ length: plan.sameDay }, (_, k) => schedulableCottages[k] ?? 1).flatMap(
+            (c) => departure(c, day, day),
+          ),
+          ...waiting.flatMap((gap, k) =>
+            departure(
+              schedulableCottages[plan.sameDay + k] ?? 1,
+              day,
+              gap === undefined ? undefined : addDays(day, gap),
+            ),
+          ),
+        ];
+      }),
+    }));
+  });
+
+/**
+ * Monday–Sunday weeks where R11's lower bound forces a regular who comes late in R11's order (invariant 17, R11): `n`
+ * regulars H0…H(n−1) (4 or 5) are available every day; H(n) is available only on Monday — 5 or 6 regulars, the
+ * resort's size. Monday has 1…n − 3 same-day turnovers (fewer places than available regulars, so R11 chooses);
+ * Tuesday to Sunday 1–2 a day. Every regular has at least one place day, so the smallest spread has L ≥ 1 and H(n),
+ * with Monday as their only place day, must work Monday — although by fewest shifts, then lowest id, they come after
+ * H0…H3. R0 (reserve) is available every day, R1 (if any) at random, so a place R11 leaves unfilled goes to a reserve.
+ */
+export const lowerBoundForcedWeekArb: fc.Arbitrary<TeamWeekScenario> = fc
+  .tuple(
+    fc.constantFrom(4, 5),
+    fc.integer({ min: 1, max: 2 }),
+    fc.integer({ min: 1, max: 2 }),
+    fc.array(fc.integer({ min: 1, max: 2 }), { minLength: 7, maxLength: 7 }),
+  )
+  .chain(([n, mondayTurnovers, nReserve, counts]) => {
+    const week: PlanningWeek = { start: propertyBase };
+    const monday = week.start;
+    const allWeek = Array.from({ length: n }, (_, i) => housekeeper(`H${String(i)}`));
+    const mondayOnly = housekeeper(`H${String(n)}`);
+    const reserves = Array.from({ length: nReserve }, (_, i) =>
+      housekeeper(`R${String(i)}`, { reserve: true }),
+    );
+    const housekeepers = [...allWeek, mondayOnly, ...reserves];
+    return teamAvailabilityArb(
+      week,
+      housekeepers.map((h) => h.id),
+    ).map((random) => ({
+      week,
+      housekeepers,
+      availability: random.map((a) => {
+        if (a.housekeeperId === mondayOnly.id) return { ...a, available: a.date === monday };
+        if (a.housekeeperId === 'R1') return a;
+        return { ...a, available: true }; // the all-week regulars and R0
+      }),
+      bookings: dailyTurnovers(week, [Math.min(mondayTurnovers, n - 3), ...counts.slice(1)]),
+    }));
+  });
+
+/**
+ * Monday–Sunday weeks where Sunday's reserve calls compete (R9a, R10b, R5d): `n` regulars (1, or 5 for the resort's
+ * size) are available every day and clean n turnovers a day Monday to Saturday — 6 shifts each, so on Sunday every
+ * regular place day planning fills is left unfilled (R9a fallback). Sunday: n + 1 to n + 3 other cottages turn over
+ * with check-ins 12:00–16:00 (none can wait), so day planning also calls reserves; 1–2 reserves, available every day —
+ * fewer than the tasks, so the R5d order of the reserve calls decides who is cleaned.
+ */
+export const reserveOrderWeekArb: fc.Arbitrary<TeamWeekScenario> = fc
+  .tuple(
+    fc.constantFrom(1, 5),
+    fc.integer({ min: 1, max: 2 }),
+    fc.integer({ min: 1, max: 3 }), // Sunday: n + extra turnovers
+    fc.array(fc.integer({ min: 0, max: 16 }), { minLength: 8, maxLength: 8 }), // check-in 12:00 + step × 15 min
+  )
+  .chain(([n, nReserve, extra, steps]) => {
+    const week: PlanningWeek = { start: propertyBase };
+    const sunday = addDays(week.start, 6);
+    const housekeepers = [
+      ...Array.from({ length: n }, (_, i) => housekeeper(`H${String(i)}`)),
+      ...Array.from({ length: nReserve }, (_, i) =>
+        housekeeper(`R${String(i)}`, { reserve: true }),
+      ),
+    ];
+    const sundayTurnovers = steps
+      .slice(0, n + extra) // at most 8, so cottages n + 1 … n + 8 ≤ 13 exist
+      .flatMap((step, k) =>
+        departure(schedulableCottages[n + k] ?? 1, sunday, sunday, hhmm(12 * 60 + step * 15)),
+      );
+    return fc.constant({
+      week,
+      housekeepers,
+      availability: availableAllWeek(
+        week,
+        housekeepers.map((h) => h.id),
+      ),
+      bookings: [...dailyTurnovers(week, [n, n, n, n, n, n, 0]), ...sundayTurnovers],
+    });
+  });
+
+/**
+ * Busy team weeks for deferral after assignment (invariant 9): small teams (1–4 regulars, 0–2 reserves), realistic
+ * ones (5–6 regulars, 1–2 reserves — the resort has 5 + 1), each with up to 45 departures in the week, and realistic
+ * weeks with full 6-place days (`realisticFullDayWeekArb`) — so days are often full (every available regular has a
+ * place) and tasks are deferred past them.
+ */
+export const busyTeamWeekArb: fc.Arbitrary<TeamWeekScenario> = fc.oneof(
+  weekArb.chain((w) => teamArb(w, { min: 1, max: 4 }, { min: 0, max: 2 }, 45)),
+  weekArb.chain((w) => teamArb(w, { min: 5, max: 6 }, { min: 1, max: 2 }, 45)),
+  realisticFullDayWeekArb,
 );
 
 /**
@@ -862,13 +1124,12 @@ export const reserveFallbackWeekArb: fc.Arbitrary<TeamWeekScenario> = fc
   });
 
 /**
- * Monday–Sunday weeks for the weekend alternative (R5h, invariant 25): 1–3 regulars and 1–2 reserves with random
- * availability (mostly available). Wednesday to Friday have 0–3 same-day turnovers each (they take the regulars) and
- * 0–3 departures whose next guest arrives on Saturday or Sunday at 16:00 — they can wait to the weekend but not until
- * Monday, so they are often deferred onto Saturday or Sunday while a reserve is free on a weekday. Several such tasks
- * often compete for one reserve.
+ * Small teams (1–3 regulars, 1–2 reserves, random availability, mostly available). Wednesday to Friday have 0–3
+ * same-day turnovers each (they take the regulars) and 0–3 departures whose next guest arrives on Saturday or Sunday at
+ * 16:00 — they can wait to the weekend but not until Monday, so they are often deferred onto Saturday or Sunday while a
+ * reserve is free on a weekday. Several such tasks often compete for one reserve.
  */
-export const weekendDeferralWeekArb: fc.Arbitrary<TeamWeekScenario> = fc
+const smallWeekendDeferralWeekArb: fc.Arbitrary<TeamWeekScenario> = fc
   .tuple(
     fc.integer({ min: 1, max: 3 }),
     fc.integer({ min: 1, max: 2 }),
@@ -904,6 +1165,50 @@ export const weekendDeferralWeekArb: fc.Arbitrary<TeamWeekScenario> = fc
       housekeepers.map((h) => h.id),
     ).map((availability) => ({ week, housekeepers, availability, bookings }));
   });
+
+/**
+ * Realistic teams (5–6 regulars, 1–2 reserves — the resort has 5 + 1, random availability, mostly available): a busy
+ * Friday with 3–7 same-day turnovers (they take the regulars, the rest go to reserves) and 1–4 departures whose next
+ * guest arrives on Saturday or Sunday at 16:00 — deferred onto the weekend when the regulars are full, often while a
+ * reserve is still free on Friday. One departure per cottage (at most 11 of 13).
+ */
+const realisticWeekendDeferralWeekArb: fc.Arbitrary<TeamWeekScenario> = fc
+  .tuple(
+    fc.integer({ min: 5, max: 6 }),
+    fc.integer({ min: 1, max: 2 }),
+    fc.integer({ min: 3, max: 7 }),
+    fc.array(fc.constantFrom(5, 6), { minLength: 1, maxLength: 4 }), // next arrival offset: Sat or Sun
+  )
+  .chain(([nRegular, nReserve, turnovers, waiters]) => {
+    const week: PlanningWeek = { start: propertyBase };
+    const friday = addDays(week.start, 4);
+    const housekeepers = [
+      ...Array.from({ length: nRegular }, (_, i) => housekeeper(`H${String(i)}`)),
+      ...Array.from({ length: nReserve }, (_, i) =>
+        housekeeper(`R${String(i)}`, { reserve: true }),
+      ),
+    ];
+    const arrivals = [
+      ...Array.from({ length: turnovers }, () => friday),
+      ...waiters.map((offset) => addDays(week.start, offset)),
+    ];
+    const bookings = arrivals.flatMap((arrival, k) =>
+      departure(schedulableCottages[k] ?? 1, friday, arrival),
+    );
+    return teamAvailabilityArb(
+      week,
+      housekeepers.map((h) => h.id),
+    ).map((availability) => ({ week, housekeepers, availability, bookings }));
+  });
+
+/**
+ * Monday–Sunday weeks for the weekend alternative (R5h, invariant 25): small teams (`smallWeekendDeferralWeekArb`, the
+ * common case) or the realistic team with a busy Friday (`realisticWeekendDeferralWeekArb`).
+ */
+export const weekendDeferralWeekArb: fc.Arbitrary<TeamWeekScenario> = fc.oneof(
+  { weight: 2, arbitrary: smallWeekendDeferralWeekArb },
+  { weight: 1, arbitrary: realisticWeekendDeferralWeekArb },
+);
 
 /**
  * Monday–Sunday weeks where the reserve is at the 6-shift limit when a weekend alternative would be offered (R5h,
@@ -957,6 +1262,80 @@ export const deferrableFallbackWeekArb: fc.Arbitrary<TeamWeekScenario> = fc
       bookings: [
         ...dailyTurnovers(week, [1, 1, 1, 1, 1, 1, 0]),
         ...departure(cottage, lastDay, gap === undefined ? undefined : addDays(lastDay, gap)),
+      ],
+    };
+  });
+
+/**
+ * Weeks from Tuesday where the 6-shift limit leaves a last-day (Monday) place unfilled while both R5d groups compete
+ * for the places left (R9a, R5d, invariant 19). `n` regulars (1, or 5 for the realistic team) are available every day
+ * and clean n turnovers a day Tuesday to Sunday (6 shifts each); one more regular is available only on Monday, so
+ * Monday has n + 1 places and one is filled. 0–2 reserves are available Tuesday to Sunday and, at random, on Monday.
+ * Monday: a boundary pair — a stable cottage (6–9) whose next guest arrives Tuesday at 14:30–14:50 (fits Tuesday:
+ * 10:00 + 270 = 14:30) and premium 11 arriving later but before 15:00 (does not fit: 10:00 + 300 = 15:00), so the
+ * stable one has the earlier deadline but can wait — plus 0–3 others (10, 12, 15) with a next-day check-in 14:00–15:00,
+ * a same-day arrival or none.
+ */
+export const limitMixedGroupWeekArb: fc.Arbitrary<TeamWeekScenario> = fc
+  .tuple(
+    fc.oneof(
+      { weight: 1, arbitrary: fc.tuple(fc.constant(1), fc.integer({ min: 0, max: 1 })) },
+      { weight: 1, arbitrary: fc.tuple(fc.constant(5), fc.integer({ min: 1, max: 2 })) },
+    ),
+    fc.boolean(), // reserves available on Monday
+    fc.record({
+      stable: fc.integer({ min: 6, max: 9 }),
+      stableStep: fc.integer({ min: 0, max: 4 }), // 14:30–14:50
+      gapSteps: fc.integer({ min: 1, max: 5 }), // premium 5–25 min later, capped below 15:00
+    }),
+    fc.subarray([10, 12, 15]).chain((others) =>
+      fc.tuple(
+        ...others.map((cottage) =>
+          fc.record({
+            cottage: fc.constant(cottage),
+            next: fc.oneof(
+              fc.integer({ min: 0, max: 12 }).map((step) => 14 * 60 + step * 5),
+              fc.constantFrom<'SAME_DAY' | 'NONE'>('SAME_DAY', 'NONE'),
+            ),
+          }),
+        ),
+      ),
+    ),
+  )
+  .map(([[n, nReserve], reservesOnMonday, pair, others]) => {
+    const week: PlanningWeek = { start: addDays(propertyBase, 1) }; // Tue 17 – Mon 23 Nov 2026
+    const monday = addDays(week.start, 6);
+    const tuesday = addDays(monday, 1);
+    const allWeek = Array.from({ length: n }, (_, i) => housekeeper(`H${String(i)}`));
+    const mondayOnly = housekeeper(`H${String(n)}`);
+    const reserves = Array.from({ length: nReserve }, (_, i) =>
+      housekeeper(`R${String(i)}`, { reserve: true }),
+    );
+    const stableCheckin = 14 * 60 + 30 + pair.stableStep * 5;
+    const premiumCheckin = Math.min(stableCheckin + pair.gapSteps * 5, 14 * 60 + 55);
+    return {
+      week,
+      housekeepers: [...allWeek, mondayOnly, ...reserves],
+      availability: daysOf(week).flatMap((date) => [
+        ...allWeek.map((h) => ({ housekeeperId: h.id, date, available: true })),
+        { housekeeperId: mondayOnly.id, date, available: date === monday },
+        ...reserves.map((h) => ({
+          housekeeperId: h.id,
+          date,
+          available: date !== monday || reservesOnMonday,
+        })),
+      ]),
+      bookings: [
+        ...dailyTurnovers(week, [n, n, n, n, n, n, 0]),
+        ...departure(pair.stable, monday, tuesday, hhmm(stableCheckin)),
+        ...departure(11, monday, tuesday, hhmm(premiumCheckin)),
+        ...others.flatMap(({ cottage, next }) =>
+          next === 'NONE'
+            ? departure(cottage, monday)
+            : next === 'SAME_DAY'
+              ? departure(cottage, monday, monday)
+              : departure(cottage, monday, tuesday, hhmm(next)),
+        ),
       ],
     };
   });

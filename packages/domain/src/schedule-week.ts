@@ -10,7 +10,7 @@ import { deriveHeadcount } from './derive-headcount.js';
 import { chooseRegulars, MAX_SHIFTS } from './even-distribution.js';
 import type { Housekeeper } from './housekeeper.js';
 import { addDays } from './local-date.js';
-import { fitsOn, planDays, type Shortfall, type WeekPlan } from './plan-week.js';
+import { byPriorityOn, fitsOn, planDays, type Shortfall, type WeekPlan } from './plan-week.js';
 import { DAYS_IN_PLANNING_WEEK, lastDayOf, type PlanningWeek } from './planning-week.js';
 import type { SchedulingConfig } from './scheduling-config.js';
 import { weekendAlternatives, type WeekendAlternative } from './weekend-alternative.js';
@@ -44,12 +44,20 @@ export interface ScheduleWeekInput {
 }
 
 /**
- * Plans the week and assigns people (ADR 0004): headcount from availability (R10) → day planning (R5c–R5g, R10a,
- * R10b) → which regulars work each day (R11, R12, at most 6 shifts R9a, one task a day R9) → reserve calls, and the
- * R9a fallback to a reserve or a WEEKLY_LIMIT shortfall → which cottage each one cleans (R7a, incl. the swap with a
- * reserve) → weekend alternatives (R5h): computed last and only added to the assignments as a suggestion.
+ * Plans the week and assigns people (ADR 0004): the assignment step (`assignPeople`), then the weekend alternatives
+ * (R5h), computed last and only added to the assignments as a suggestion.
  */
-export function scheduleWeek({
+export function scheduleWeek(input: ScheduleWeekInput): WeekSchedule {
+  return markWeekendAlternatives(assignPeople(input), input);
+}
+
+/**
+ * The schedule without R5h (ADR 0004): headcount from availability (R10) → day planning (R5c–R5g, R10a, R10b) →
+ * which regulars work each day (R11, R12, at most 6 shifts R9a, one task a day R9) → reserve calls, and the R9a
+ * fallback to a reserve or a WEEKLY_LIMIT shortfall → which cottage each one cleans (R7a, incl. the swap with a
+ * reserve). Exported for tests (invariant 25: R5h changes nothing else); not exported from the package.
+ */
+export function assignPeople({
   tasks,
   housekeepers,
   availability,
@@ -60,11 +68,7 @@ export function scheduleWeek({
   const headcount = deriveHeadcount({ housekeepers, availability, week });
   const { plan, staffing } = planDays({ tasks, headcount, week, config, carriedOver });
 
-  const available = new Set(
-    availability.filter((a) => a.available).map((a) => key(a.housekeeperId, a.date)),
-  );
-  const isAvailable = (h: Housekeeper, date: string): boolean =>
-    h.active && available.has(key(h.id, date));
+  const isAvailable = availableOn(availability);
 
   // R11 / R12: which regulars work each day — reserves excluded (R10b), weekend days part of the same week.
   const regulars = housekeepers.filter((h) => h.active && !h.reserve);
@@ -123,9 +127,10 @@ export function scheduleWeek({
       return true;
     };
     // R9a: a regular place the 6-shift limit left unfilled — the tasks last in R5d order lose it. A task that cannot
-    // wait goes to a reserve; otherwise, or with no reserve left, it is a WEEKLY_LIMIT shortfall.
+    // wait goes to a reserve; otherwise, or with no reserve left, it is a WEEKLY_LIMIT shortfall. The day's reserve
+    // calls — day planning's and this fallback — are made in R5d order (the earlier deadline gets the reserve).
     const fallback = regular.unstaffed.filter(cannotWait);
-    for (const task of [...byReserve, ...fallback]) {
+    for (const task of [...byReserve, ...fallback].sort(byPriorityOn(next, config))) {
       if (!callReserves(task)) weeklyLimit.push({ task, reason: 'WEEKLY_LIMIT' });
     }
     for (const task of regular.unstaffed.filter((t) => !cannotWait(t))) {
@@ -148,26 +153,45 @@ export function scheduleWeek({
     }
   });
 
-  // R5h: mark weekend deferrals with a weekday a reserve was free — a suggestion, the schedule is unchanged.
-  const alternatives = weekendAlternatives(
-    assignments,
-    housekeepers.filter((h) => h.active && h.reserve),
-    isAvailable,
-    week,
-    config,
-  );
-
   const lost = new Set(weeklyLimit.map((s) => s.task));
   return {
     ...plan,
     tasks: plan.tasks.filter((t) => !lost.has(t)),
     days: plan.days.map((d) => ({ ...d, reserveCalls: reserveCalls.get(d.date) ?? 0 })),
     shortfall: [...plan.shortfall, ...weeklyLimit],
-    assignments: assignments.map((a) => {
+    assignments,
+  };
+}
+
+/** R5h: mark weekend deferrals with a weekday a reserve was free — a suggestion, the schedule is unchanged. */
+function markWeekendAlternatives(
+  schedule: WeekSchedule,
+  { housekeepers, availability, week, config }: ScheduleWeekInput,
+): WeekSchedule {
+  const alternatives = weekendAlternatives(
+    schedule.assignments,
+    housekeepers.filter((h) => h.active && h.reserve),
+    availableOn(availability),
+    week,
+    config,
+  );
+  return {
+    ...schedule,
+    assignments: schedule.assignments.map((a) => {
       const weekendAlternative = alternatives.get(a.task);
       return weekendAlternative === undefined ? a : { ...a, weekendAlternative };
     }),
   };
+}
+
+/** R10: an active housekeeper with an `available` entry for the date. */
+function availableOn(
+  availability: readonly Availability[],
+): (h: Housekeeper, date: string) => boolean {
+  const available = new Set(
+    availability.filter((a) => a.available).map((a) => key(a.housekeeperId, a.date)),
+  );
+  return (h, date) => h.active && available.has(key(h.id, date));
 }
 
 /** Plain string order, as for booking refs (R1). */

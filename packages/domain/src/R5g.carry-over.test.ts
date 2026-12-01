@@ -2,9 +2,18 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import type { Booking, CleaningTask, Headcount, PlanningWeek, WeekPlan } from './index.js';
-import { addDays, deriveCleaningTasks, localDate, planWeek } from './index.js';
+import {
+  addDays,
+  daysOf,
+  deriveCleaningTasks,
+  localDate,
+  planWeek,
+  scheduleWeek,
+} from './index.js';
 import {
   bookingArb,
+  carriedDeadlineWeekArb,
+  departure,
   headcountArb,
   headcountFor,
   lastStay,
@@ -12,8 +21,10 @@ import {
   seedCottages,
   stay,
   turnover,
+  twoWeekTeamArb,
   weekArb,
   weekBoundaryTwoWeekScenarioArb,
+  type CarriedDeadlineWeekScenario,
 } from './test-fixtures.js';
 
 const cottages = seedCottages();
@@ -118,6 +129,34 @@ describe('R5g — carry-over', () => {
     expect(p.shortfall).toEqual([{ task: carried[0], reason: 'DEADLINE_PASSED' }]);
   });
 
+  it('R5g: DEADLINE_PASSED shortfalls are listed earliest deadline first, then lowest cottage, then departure date', () => {
+    // Next guests Mon 23: 5 at 12:00; 1, 2 and 3 at 13:00. Mon 10:00 + 270 min = 14:30 — none fits.
+    // 3 departed Sat 21 and Sun 22 (same deadline, same cottage → departure date decides).
+    // Consistent bookings can't give that: two departures with the same next guest stand for an inconsistent export
+    // (e.g. a duplicate or overlapping booking). The departure tie-break keeps the report order stable even then.
+    const carried = deriveCleaningTasks(
+      [
+        ...departure(5, '2026-11-22', '2026-11-23', '12:00'),
+        ...departure(1, '2026-11-22', '2026-11-23', '13:00'),
+        ...departure(2, '2026-11-22', '2026-11-23', '13:00'),
+        ...departure(3, '2026-11-21', '2026-11-23', '13:00'),
+        ...departure(3, '2026-11-22'),
+      ],
+      cottages,
+      week,
+      config,
+    );
+    const p = plan([], headcountFor(nextWeek, 3), nextWeek, [...carried].reverse());
+
+    expect(p.shortfall.map((s) => [s.task.cottageNumber, s.task.departureDate, s.reason])).toEqual([
+      [5, '2026-11-22', 'DEADLINE_PASSED'],
+      [1, '2026-11-22', 'DEADLINE_PASSED'],
+      [2, '2026-11-22', 'DEADLINE_PASSED'],
+      [3, '2026-11-21', 'DEADLINE_PASSED'],
+      [3, '2026-11-22', 'DEADLINE_PASSED'],
+    ]);
+  });
+
   it('R5g: two carried tasks for the same cottage and departure date are rejected as invalid input, listing them', () => {
     const carried = deriveCleaningTasks(
       stay(2, '2026-11-22', '2026-11-25'),
@@ -210,6 +249,84 @@ describe('R5g — properties', () => {
               expect(t.plannedDate > t.departureDate).toBe(true);
             }
           }
+        },
+      ),
+    );
+  });
+
+  it('invariant 1 / R9a / R5g: after assignment, over two chained weeks, every task is staffed, in shortfall or carried over, exactly once, and no day staffs more than its available people', () => {
+    fc.assert(
+      fc.property(twoWeekTeamArb, ({ housekeepers, bookings, weeks }) => {
+        let carriedIn: CleaningTask[] = [];
+        for (const { week: w, availability } of weeks) {
+          const tasks = deriveCleaningTasks(bookings, cottages, w, config);
+          const s = scheduleWeek({
+            tasks,
+            housekeepers,
+            availability,
+            week: w,
+            config,
+            carriedOver: carriedIn,
+          });
+
+          // Exactly once: staffed, shortfall (NO_STAFF, DEADLINE_PASSED, WEEKLY_LIMIT) or carried over.
+          const placed = [...s.tasks, ...s.shortfall.map((x) => x.task), ...s.carriedOver];
+          expect(placed.map(key).sort(), w.start).toEqual([...tasks, ...carriedIn].map(key).sort());
+
+          // Staffed = has a crew (§3 Assignment), on its plannedDate: one assignment per staffed task.
+          const onDay = (t: CleaningTask): string => `${key(t)} on ${t.plannedDate}`;
+          expect(s.assignments.map((a) => onDay(a.task)).sort(), w.start).toEqual(
+            s.tasks.map(onDay).sort(),
+          );
+
+          // Capacity, counted from the availability input — not from the schedule's own day loads.
+          const available = new Set(
+            availability.filter((a) => a.available).map((a) => `${a.housekeeperId} ${a.date}`),
+          );
+          for (const date of daysOf(w)) {
+            const people = housekeepers.filter((h) => h.active && available.has(`${h.id} ${date}`));
+            const crew = s.assignments
+              .filter((a) => a.task.plannedDate === date)
+              .reduce((sum, a) => sum + a.task.requiredCrewSize, 0);
+            expect(crew, date).toBeLessThanOrEqual(people.length);
+            expect(s.days.find((d) => d.date === date)?.reserveCalls, date).toBeLessThanOrEqual(
+              people.filter((h) => h.reserve).length,
+            );
+          }
+
+          carriedIn = [...s.carriedOver];
+        }
+      }),
+    );
+  });
+
+  it('invariant 7 / R5g: shuffling carriedOver does not change the schedule', () => {
+    const carriedOf = (s: CarriedDeadlineWeekScenario): CleaningTask[] =>
+      deriveCleaningTasks(
+        s.carriedBookings,
+        cottages,
+        { start: addDays(s.week.start, -7) },
+        config,
+      );
+    fc.assert(
+      fc.property(
+        carriedDeadlineWeekArb.chain((s) =>
+          fc.tuple(
+            fc.constant(s),
+            fc.shuffledSubarray(carriedOf(s), { minLength: carriedOf(s).length }),
+          ),
+        ),
+        ([s, shuffled]) => {
+          const input = {
+            tasks: deriveCleaningTasks(s.bookings, cottages, s.week, config),
+            housekeepers: s.housekeepers,
+            availability: s.availability,
+            week: s.week,
+            config,
+          };
+          expect(scheduleWeek({ ...input, carriedOver: shuffled })).toEqual(
+            scheduleWeek({ ...input, carriedOver: carriedOf(s) }),
+          );
         },
       ),
     );
