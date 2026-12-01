@@ -27,6 +27,7 @@ export default tseslint.config(
             '*.cjs',
             'packages/*/vitest.config.ts',
             'apps/*/vitest.config.ts',
+            'apps/web/vite.config.ts',
             'tools/*/vitest.config.ts',
           ],
         },

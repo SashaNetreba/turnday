@@ -13,6 +13,10 @@
     "arch": "depcruise packages apps --config .dependency-cruiser.cjs",
     "test": "pnpm -r --if-present test",
     "test:api": "tsc -b && pnpm --filter @turnday/api test:api",
+    "test:e2e": "pnpm build && pnpm --filter @turnday/e2e test:e2e",
+    "test:e2e:ui": "pnpm build && pnpm --filter @turnday/e2e test:e2e:ui",
+    "build": "tsc -b && pnpm --filter @turnday/web build",
+    "dev": "tsc -b && pnpm --parallel --filter @turnday/api --filter @turnday/web dev",
     "test:matrix": "pnpm --filter @turnday/domain exec vitest run --reporter=default --reporter=json --outputFile=../../reports/vitest-domain.json && node tools/traceability/src/cli.ts reports/vitest-domain.json",
     "verify": "pnpm lint && pnpm typecheck && pnpm arch && pnpm test",
     "prepare": "lefthook install"

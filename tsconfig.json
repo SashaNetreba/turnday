@@ -8,6 +8,7 @@
     { "path": "apps/api" },
     { "path": "apps/api/tsconfig.test.json" },
     { "path": "apps/web" },
+    { "path": "tests/e2e" },
     { "path": "tools/traceability" },
     { "path": "tools/claude-hooks" }
   ]
