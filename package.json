@@ -10,7 +10,7 @@
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "typecheck": "tsc -b",
-    "arch": "depcruise packages apps --config .dependency-cruiser.cjs",
+    "arch": "tsc -b && depcruise packages apps --config .dependency-cruiser.cjs",
     "test": "pnpm -r --if-present test",
     "test:api": "tsc -b && pnpm --filter @turnday/api test:api",
     "test:e2e": "pnpm build && pnpm --filter @turnday/e2e test:e2e",
