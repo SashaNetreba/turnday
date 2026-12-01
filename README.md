@@ -28,6 +28,35 @@ pnpm install
 pnpm verify   # lint + typecheck + architecture check + unit tests
 ```
 
+## Repository layout
+
+```
+apps/
+  api/                 NestJS REST API (stub)
+  web/                 React manager UI + housekeeper PWA (stub)
+packages/
+  domain/              pure TypeScript business logic, no framework, no I/O
+    src/
+      time/            local dates and times, planning week
+      tasks/           bookings, cottages, config → cleaning tasks (R1–R5b, R6)
+      staff/           housekeepers, availability
+      plan/            headcount per day, day planning (R5c–R5g, R10–R10b)
+      assign/          who cleans what (R5h, R7a, R9–R12)
+      index.ts         the only public entry point
+    test/
+      rules/           rule tests, file named by the rule IDs it covers
+      unit/            helpers without a rule ID (max-flow)
+      support/         fixtures: bookings, weeks, teams
+  <adapter>/           planned: Prisma/PostgreSQL, RezLynx CSV importer (ADR 0005)
+tests/fixtures/        anonymised RezLynx sample export
+tools/
+  traceability/        builds docs/traceability.md (rule → tests)
+  claude-hooks/        Bash guard for Claude Code
+```
+
+Domain folders depend one way: `time ← tasks, staff ← plan ← assign` (a step may import any lower step; `tasks` and
+`staff` never import each other). `pnpm arch` (dependency-cruiser) fails on an import against that direction.
+
 ## Docs
 
 - [Domain model and business rules](docs/domain-model.md)
