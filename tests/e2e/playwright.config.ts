@@ -8,7 +8,11 @@ export default defineConfig({
   testMatch: '*.e2e.ts',
   forbidOnly: ci,
   retries: 0, // a flaky E2E test is a bug to fix, not to retry away
-  reporter: [['list'], ['allure-playwright', { resultsDir: '../../allure-results' }]],
+  reporter: [
+    ['list'],
+    ['html', { open: 'never' }], // tests/e2e/playwright-report/, a CI artifact
+    ['allure-playwright', { resultsDir: '../../allure-results' }],
+  ],
   use: {
     baseURL: 'http://localhost:4173',
     trace: 'retain-on-failure',

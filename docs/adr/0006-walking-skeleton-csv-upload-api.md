@@ -15,7 +15,9 @@ Build one stateless path: React page → NestJS `POST /api/schedule` (CSV + week
 JSON. Housekeepers, availability, cottages and config come from a fixed seed in `apps/api`, not a database. The
 importer is its own workspace package, `packages/rezlynx-csv` (ADR 0005). It uses `csv-parse` and drops every column
 except BookRef, Arrival, Departure and RoomID while parsing. Playwright E2E tests live in their own package,
-`tests/e2e`. CI uploads Allure 3 reports (npm CLI, no Java) as an artifact.
+`tests/e2e`. CI uploads the raw Allure results (allure-vitest, allure-playwright) and Playwright's HTML report as
+artifacts. The Allure HTML report itself is deferred to TURN-13: the Allure 3 CLI (3.33.0) pulls glob 13 / minimatch 10
+with 3 moderate advisories (the fix is only in glob 14, outside its range) and packages under 7 days old.
 
 Two API policies hold for this slice and are not domain rules. The week start must be a **Monday** (else 400); the
 domain's `PlanningWeek` stays weekday-free (R1). A RoomID that isn't in the seed cottage table is rejected with a
@@ -44,5 +46,6 @@ reason the importer rejects a row whose Departure is not after its Arrival, and 
   TURN-10 moves them to the database.
 - Trade-off: no state. Every request re-imports the CSV; manager overrides (R5a), carried-over tasks from the previous
   week (R5g) and re-import by BookRef wait for TURN-9 and TURN-10.
+- Trade-off: no Allure HTML report until TURN-13; the CI artifacts are the raw results and Playwright's report.
 - Trade-off: the Monday-only and unknown-RoomID 400 policies are API behaviour. They are covered by API tests, not by
   the domain traceability matrix.

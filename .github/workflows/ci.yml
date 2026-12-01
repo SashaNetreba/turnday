@@ -28,6 +28,66 @@ jobs:
       # docs/traceability.md is generated: fail if the committed copy is stale.
       - run: pnpm test:matrix && git diff --exit-code docs/traceability.md
 
+  # API tests (Supertest, no Docker until TURN-10). Own job, like audit, so it never hides verify's results.
+  api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:api
+      # Raw Allure results; the HTML report comes with TURN-13 (ADR 0006).
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: allure-results-api
+          path: allure-results/
+          retention-days: 14
+
+  # Playwright E2E against the built API and web page (Chromium only).
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - id: playwright
+        run: echo "version=$(node -p "require('./tests/e2e/node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - run: pnpm --filter @turnday/e2e e2e:install --with-deps
+      - run: pnpm test:e2e
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: allure-results-e2e
+          path: allure-results/
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: playwright-report
+          path: tests/e2e/playwright-report/
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-traces
+          path: tests/e2e/test-results/
+          retention-days: 14
+
   # Separate job, so an advisory never hides lint/test results from the verify job.
   audit:
     runs-on: ubuntu-latest
