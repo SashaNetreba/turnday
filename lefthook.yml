@@ -6,6 +6,10 @@ pre-commit:
       run: pnpm lint
     typecheck:
       run: pnpm typecheck
+    # Unit/property tests of the domain and the tools (~4 s). On 23.11 a docs-only commit broke the traceability
+    # tool's real-doc test and pre-commit let it through. Runs on the working tree, like lint and typecheck.
+    test:
+      run: pnpm test
 
 pre-push:
   commands:

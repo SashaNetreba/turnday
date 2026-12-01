@@ -1,10 +1,14 @@
-// Decides whether a Bash command Claude Code wants to run must be blocked: git push (the user pushes) and any way
-// of bypassing the git hooks (CLAUDE.md: hooks are never bypassed).
+// Decides whether a Bash command Claude Code wants to run must be blocked: git push (the user pushes), any way
+// of bypassing the git hooks (CLAUDE.md: hooks are never bypassed), and git commands that discard work
+// (reset, restore, checkout, switch -f, clean, stash drop/clear, branch -D: the user runs those), and Bash writes
+// into .git/ or into the files that guard the workflow (those go through the Edit tool, which asks the user).
 //
 // Claude Code permission rules match the command text only, so `git -C . push` slips past `Bash(git push *)`.
 // This module parses the shell command instead: it splits it into simple commands (also inside $(…), `…`,
 // sh -c "…" and eval), strips prefixes (VAR=x, env, timeout, pnpm exec, …), and reads git's subcommand after its
 // global options. It parses, it doesn't execute: commands built at runtime are not seen.
+
+import { posix } from 'node:path';
 
 export type GuardResult = { block: false } | { block: true; reason: string };
 
@@ -22,22 +26,83 @@ const pushBlocked = (how: string) =>
 const bypassBlocked = (how: string) =>
   block(`git hooks are never bypassed (${how}). Fix what the hook reports instead (CLAUDE.md).`);
 
-export function checkBashCommand(command: string): GuardResult {
-  return checkScript(command, 0);
+/** Where the command runs: the project root and the shell's working directory (absolute paths). */
+export interface GuardContext {
+  projectDir?: string | undefined;
+  cwd?: string | undefined;
 }
 
-function checkScript(source: string, depth: number): GuardResult {
+/** What one subshell level knows: its working directory and the variables assigned so far. */
+interface Frame {
+  dir: string;
+  vars: Map<string, string>;
+}
+
+/** `frames[n]` is subshell level n. Without a project dir, the cwd (or a placeholder) stands for the root. */
+interface ScanState {
+  root: string;
+  frames: Frame[];
+}
+
+export function checkBashCommand(command: string, context: GuardContext = {}): GuardResult {
+  const root = trimSlash(context.projectDir ?? context.cwd ?? '/project');
+  const dir = trimSlash(context.cwd ?? root);
+  return checkScript(command, 0, { root, frames: [{ dir, vars: new Map() }] });
+}
+
+function trimSlash(path: string): string {
+  return path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path;
+}
+
+function topFrame(state: ScanState): Frame {
+  const frame = state.frames[state.frames.length - 1];
+  if (frame === undefined) throw new Error('guard: no shell frame');
+  return frame;
+}
+
+function copyFrame(frame: Frame): Frame {
+  return { dir: frame.dir, vars: new Map(frame.vars) };
+}
+
+/** Enters or leaves subshells so that `cd` and variables inside `( … )` don't leak out. */
+function enterLevel(state: ScanState, level: number): void {
+  while (state.frames.length - 1 > level) state.frames.pop();
+  while (state.frames.length - 1 < level) state.frames.push(copyFrame(topFrame(state)));
+}
+
+/** A `bash -c` / eval script starts where its caller is, in a shell of its own. */
+function childState(state: ScanState): ScanState {
+  return { root: state.root, frames: [copyFrame(topFrame(state))] };
+}
+
+/** Substitutes `$NAME` / `${NAME}` assigned earlier in the same command line; others stay as written. */
+function expand(text: string, vars: ReadonlyMap<string, string>): string {
+  return text.replace(
+    /\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)/g,
+    (match, braced?: string, bare?: string) => vars.get(braced ?? bare ?? '') ?? match,
+  );
+}
+
+function checkScript(source: string, depth: number, state: ScanState): GuardResult {
   if (depth > MAX_DEPTH)
     return block('the command nests shells too deeply to check; blocked to be safe');
-  let commands: Word[][];
+  let commands: Command[];
   try {
     commands = parse(source);
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     return block(`the command could not be parsed (${detail}); blocked to be safe`);
   }
-  for (const words of commands) {
-    const result = checkArgs(dropRedirections(words), depth);
+  for (const { words, level } of commands) {
+    enterLevel(state, level);
+    const vars = topFrame(state).vars;
+    const expanded = words.map((word) => ({ ...word, text: expand(word.text, vars) }));
+    const { args, writes } = splitRedirections(expanded);
+    for (const target of writes) {
+      const result = checkWritePath(target, state, false);
+      if (result.block) return result;
+    }
+    const result = checkArgs(args, depth, state);
     if (result.block) return result;
   }
   return ALLOW;
@@ -51,16 +116,30 @@ interface Word {
   quoted: boolean;
 }
 
+/** One simple command and how many subshells deep it runs (`( … )`, `$( … )`, `` `…` ``). */
+interface Command {
+  words: Word[];
+  level: number;
+}
+
 interface Scanner {
   src: string;
   pos: number;
-  out: Word[][];
+  level: number;
+  out: Command[];
 }
 
-function parse(src: string): Word[][] {
-  const scanner: Scanner = { src, pos: 0, out: [] };
+function parse(src: string): Command[] {
+  const scanner: Scanner = { src, pos: 0, level: 0, out: [] };
   parseList(scanner, null);
   return scanner.out;
+}
+
+/** Parses a $( … ) or `…` body one subshell level down. */
+function parseSubshell(s: Scanner, stop: ')' | '`'): void {
+  s.level++;
+  parseList(s, stop);
+  s.level--;
 }
 
 /** Parses commands until `stop` (the end of a $(…) or `…`) or the end of the input. */
@@ -80,7 +159,7 @@ function parseList(s: Scanner, stop: ')' | '`' | null): void {
   };
   const endCommand = () => {
     endWord();
-    if (words.length > 0) s.out.push(words);
+    if (words.length > 0) s.out.push({ words, level: s.level });
     words = [];
   };
 
@@ -97,12 +176,16 @@ function parseList(s: Scanner, stop: ')' | '`' | null): void {
       endCommand();
       s.pos++;
       if (parens === 0 && stop === ')') return;
-      parens = Math.max(0, parens - 1);
+      if (parens > 0) {
+        parens--;
+        s.level--;
+      }
       continue;
     }
     if (c === '(') {
       endCommand();
       parens++;
+      s.level++;
       s.pos++;
       continue;
     }
@@ -148,14 +231,14 @@ function parseList(s: Scanner, stop: ')' | '`' | null): void {
     }
     if (c === '$' && next === '(') {
       s.pos += 2;
-      parseList(s, ')');
+      parseSubshell(s, ')');
       text += '$(…)';
       inWord = true;
       continue;
     }
     if (c === '`') {
       s.pos++;
-      parseList(s, '`');
+      parseSubshell(s, '`');
       text += '`…`';
       inWord = true;
       continue;
@@ -206,13 +289,13 @@ function readDoubleQuoted(s: Scanner): string {
     }
     if (c === '$' && next === '(') {
       s.pos += 2;
-      parseList(s, ')');
+      parseSubshell(s, ')');
       text += '$(…)';
       continue;
     }
     if (c === '`') {
       s.pos++;
-      parseList(s, '`');
+      parseSubshell(s, '`');
       text += '`…`';
       continue;
     }
@@ -262,22 +345,33 @@ function skipHeredocBodies(
   }
 }
 
-const REDIRECTION = /^(?:\d+|&)?(?:<<<|>>|>\||<>|>|<)&?(.*)$/s;
+const REDIRECTION = /^(?:\d+|&)?(<<<|>>|>\||<>|>|<)(&?)(.*)$/s;
 
-/** Drops `>file`, `2>&1`, `> file`, … so they aren't mistaken for arguments. */
-function dropRedirections(words: Word[]): string[] {
+/**
+ * Separates `>file`, `2>&1`, `> file`, … from the arguments, so they aren't mistaken for them, and returns the
+ * files the redirections write to (`>`, `>>`, `>|`, `<>`, `&>`; not `<`, and not fd copies like `>&2`).
+ */
+function splitRedirections(words: Word[]): { args: string[]; writes: string[] } {
   const args: string[] = [];
+  const writes: string[] = [];
   for (let i = 0; i < words.length; i++) {
     const word = words[i];
     if (word === undefined) continue;
     const match = word.quoted ? null : REDIRECTION.exec(word.text);
-    if (match) {
-      if (match[1] === '') i++; // the target is the next word
+    if (!match) {
+      args.push(word.text);
       continue;
     }
-    args.push(word.text);
+    const [, operator = '', copy = '', inline = ''] = match;
+    let target = inline;
+    if (inline === '') {
+      target = words[i + 1]?.text ?? ''; // the target is the next word
+      i++;
+    }
+    const isFdCopy = copy === '&' && /^(?:\d+|-)$/.test(target);
+    if (operator !== '<' && operator !== '<<<' && !isFdCopy && target !== '') writes.push(target);
   }
-  return args;
+  return { args, writes };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -338,12 +432,17 @@ function skipOptions(args: string[], from: number, valueOptions: ReadonlySet<str
   return i;
 }
 
-function checkArgs(args: string[], depth: number): GuardResult {
+function checkArgs(args: string[], depth: number, state: ScanState): GuardResult {
+  // `D=.git` on its own sets a shell variable that later words may use (`touch $D/x`).
+  const onlyAssignments = args.length > 0 && args.every((arg) => ASSIGNMENT.test(arg));
   let i = 0;
   // Strip everything that only prefixes the real command.
   for (;;) {
     const word = args[i];
-    if (word === undefined) return ALLOW;
+    if (word === undefined) {
+      if (onlyAssignments) recordAssignments(args, state);
+      return ALLOW;
+    }
     const assignment = ASSIGNMENT.exec(word);
     if (assignment) {
       const result = checkAssignment(assignment[1] ?? '', assignment[2] ?? '');
@@ -388,14 +487,23 @@ function checkArgs(args: string[], depth: number): GuardResult {
       const result = checkAssignment(assignment[1] ?? '', assignment[2] ?? '');
       if (result.block) return result;
     }
+    recordAssignments(rest, state);
     return ALLOW;
   }
   if (SHELLS.has(command)) {
     const flag = rest.findIndex((arg) => /^-[a-z]*c[a-z]*$/.test(arg));
     const script = flag < 0 ? undefined : rest.slice(flag + 1).find((arg) => !arg.startsWith('-'));
-    return script === undefined ? ALLOW : checkScript(script, depth + 1);
+    return script === undefined ? ALLOW : checkScript(script, depth + 1, childState(state));
   }
-  if (command === 'eval') return checkScript(rest.join(' '), depth + 1);
+  if (command === 'eval') return checkScript(rest.join(' '), depth + 1, childState(state));
+  if (command === 'cd' || command === 'pushd' || command === 'popd') {
+    changeDirectory(command === 'popd' ? undefined : rest, state);
+    return ALLOW;
+  }
+  for (const { path, removes } of writtenPaths(command, rest)) {
+    const result = checkWritePath(path, state, removes);
+    if (result.block) return result;
+  }
   if (command === 'git') return checkGit(rest);
   if (command === 'lefthook') {
     return rest[skipOptions(rest, 0, new Set())] === 'uninstall'
@@ -413,6 +521,148 @@ function checkAssignment(name: string, value: string): GuardResult {
     return bypassBlocked(`${name} skips lefthook commands`);
   }
   return ALLOW;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Writes into .git/ and into the files that guard the workflow. Claude changes the protected files with the
+// Edit tool, which asks the user (.claude/settings.json); a Bash write would skip that prompt. A heuristic: it
+// knows the common writing commands and redirections, not interpreters (node -e, python -c) or xargs input.
+
+// Kept in step with the Edit ask rules in .claude/settings.json by a test in guard.test.ts.
+export const PROTECTED_DIRS = ['.claude', '.github', 'tools/claude-hooks'];
+export const PROTECTED_FILES = [
+  'lefthook.yml',
+  '.dependency-cruiser.cjs',
+  'package.json',
+  'pnpm-workspace.yaml',
+  'eslint.config.js',
+];
+
+const gitWriteBlocked = (path: string) =>
+  block(
+    `writing into .git (${path}) is blocked: git's own files change only through git commands.`,
+  );
+const protectedWriteBlocked = (path: string) =>
+  block(
+    `${path} is protected: change it with the Edit tool, which asks the user. ` +
+      'To delete or move it, ask the user. Bash writes there are blocked.',
+  );
+
+function recordAssignments(args: string[], state: ScanState): void {
+  const vars = topFrame(state).vars;
+  for (const arg of args) {
+    const assignment = ASSIGNMENT.exec(arg);
+    if (assignment) vars.set(assignment[1] ?? '', assignment[2] ?? '');
+  }
+}
+
+/** Follows `cd <dir>`. A target it can't know (`cd`, `cd -`, `~`, `$X`, `$(…)`, popd) counts as the root. */
+function changeDirectory(args: string[] | undefined, state: ScanState): void {
+  const frame = topFrame(state);
+  const target = args?.find((arg) => !arg.startsWith('-') || arg === '-');
+  const unknown =
+    target === undefined || target === '-' || target.startsWith('~') || /[$`]/.test(target);
+  frame.dir = unknown ? state.root : resolvePath(target, frame.dir);
+}
+
+function resolvePath(path: string, dir: string): string {
+  return trimSlash(posix.normalize(path.startsWith('/') ? path : posix.join(dir, path)));
+}
+
+/** True if `dir` is `path` or one of its parents. */
+function contains(dir: string, path: string): boolean {
+  return dir === path || dir === '/' || path.startsWith(`${dir}/`);
+}
+
+function checkWritePath(raw: string, state: ScanState, removes: boolean): GuardResult {
+  if (raw === '' || raw === '-' || raw.startsWith('~')) return ALLOW;
+  const path = resolvePath(raw, topFrame(state).dir);
+  if (path.split('/').includes('.git')) return gitWriteBlocked(raw);
+  if (!contains(state.root, path)) {
+    // Outside the project; removing or moving a parent of it would take the project with it.
+    return removes && contains(path, state.root) ? protectedWriteBlocked(raw) : ALLOW;
+  }
+  const rel = path === state.root ? '' : path.slice(state.root.length + 1);
+  const guarded = PROTECTED_FILES.includes(rel) || PROTECTED_DIRS.some((dir) => contains(dir, rel));
+  // Removing or moving a parent directory (`rm -r tools`, `rm -rf .`) removes what it holds.
+  const holdsGuarded =
+    removes && (rel === '' || [...PROTECTED_DIRS, '.git'].some((dir) => dir.startsWith(`${rel}/`)));
+  return guarded || holdsGuarded ? protectedWriteBlocked(raw) : ALLOW;
+}
+
+/** Commands that write every path they are given, and those that write only the destination. */
+const WRITES_ALL = new Set(['touch', 'tee', 'truncate', 'chmod', 'chown', 'mkdir']);
+const REMOVES_ALL = new Set(['rm', 'rmdir', 'unlink', 'mv']);
+const WRITES_DESTINATION = new Set(['cp', 'ln', 'install', 'rsync']);
+
+/** The paths a command writes (`removes`: deletes or moves them), or none if it only reads. */
+function writtenPaths(command: string, args: string[]): { path: string; removes: boolean }[] {
+  const positionals = positionalArgs(args);
+  const paths = (list: string[], removes: boolean) => list.map((path) => ({ path, removes }));
+  if (WRITES_ALL.has(command)) return paths(positionals, false);
+  if (REMOVES_ALL.has(command)) return paths(positionals, true);
+  if (WRITES_DESTINATION.has(command)) {
+    const target = targetDirectory(args);
+    const destination = target ?? positionals[positionals.length - 1];
+    return destination === undefined ? [] : paths([destination], false);
+  }
+  if (command === 'dd') {
+    const outputs = args.filter((arg) => arg.startsWith('of=')).map((arg) => arg.slice(3));
+    return paths(outputs, false);
+  }
+  if (command === 'sed') return paths(sedInPlaceFiles(args), false);
+  if (command === 'perl') return paths(perlInPlaceFiles(args), false);
+  return [];
+}
+
+function positionalArgs(args: string[]): string[] {
+  const end = args.indexOf('--');
+  const before = end < 0 ? args : args.slice(0, end);
+  const after = end < 0 ? [] : args.slice(end + 1);
+  return [...before.filter((arg) => !arg.startsWith('-')), ...after];
+}
+
+/** `-t DIR` / `--target-directory=DIR` of cp, mv, ln, install. */
+function targetDirectory(args: string[]): string | undefined {
+  const index = args.indexOf('-t');
+  if (index >= 0) return args[index + 1];
+  const long = args.find((arg) => arg.startsWith('--target-directory='));
+  return long?.slice('--target-directory='.length);
+}
+
+/** The files `sed -i` edits; none without -i. Without -e/-f, the first positional is the script. */
+function sedInPlaceFiles(args: string[]): string[] {
+  const inPlace = args.some(
+    (arg) => arg.startsWith('--in-place') || (/^-[^-]/.test(arg) && arg.includes('i')),
+  );
+  if (!inPlace) return [];
+  const files: string[] = [];
+  let hasScript = false;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] ?? '';
+    if (arg === '-e' || arg === '-f' || arg === '--expression' || arg === '--file') {
+      hasScript = true;
+      i++;
+    } else if (arg.startsWith('--expression=') || arg.startsWith('--file=')) {
+      hasScript = true;
+    } else if (!arg.startsWith('-')) {
+      files.push(arg);
+    }
+  }
+  return hasScript ? files : files.slice(1);
+}
+
+/** The files `perl -i` edits; none without -i. A cluster ending in e/E takes the code as the next word. */
+function perlInPlaceFiles(args: string[]): string[] {
+  const inPlace = args.some((arg) => /^-[^-]/.test(arg) && arg.includes('i'));
+  if (!inPlace) return [];
+  const files: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] ?? '';
+    if (/^-[^-]*[eE]$/.test(arg)) i++;
+    else if (!arg.startsWith('-')) files.push(arg);
+  }
+  return files;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -458,9 +708,72 @@ function checkGit(args: string[]): GuardResult {
     (arg) => arg.length >= '--no-ver'.length && '--no-verify'.startsWith(arg),
   );
   if (noVerify !== undefined) return bypassBlocked(`git ${subcommand} ${noVerify}`);
+  const discard = checkDiscard(subcommand, args.slice(i + 1));
+  if (discard.block) return discard;
   if (subcommand === 'commit') return checkCommit(subArgs);
   if (subcommand === 'config') return checkConfig(subArgs);
   return ALLOW;
+}
+
+const discardBlocked = (how: string) =>
+  block(
+    `${how} discards work; the user decides. Ask the user to run it in their own terminal (CLAUDE.md).`,
+  );
+
+/** True if any argument is one of `long` (or `long=…`), or a short cluster like `-fdx` holds one of `short`. */
+function hasFlag(args: string[], short: string, long: readonly string[]): boolean {
+  return args.some((arg) => {
+    if (arg.startsWith('--')) return long.some((l) => arg === l || arg.startsWith(`${l}=`));
+    if (!arg.startsWith('-')) return false;
+    for (let k = 1; k < arg.length; k++) {
+      if (short.includes(arg.charAt(k))) return true;
+    }
+    return false;
+  });
+}
+
+/**
+ * Commands that throw away work (uncommitted changes, stashes, branches). `args` are everything after the
+ * subcommand, including what follows `--`. The guard can't tell a branch from a path (`git checkout x`), so
+ * checkout is allowed only for creating a branch; switch branches with `git switch`.
+ */
+function checkDiscard(subcommand: string, args: string[]): GuardResult {
+  const how = `git ${subcommand} ${args.join(' ')}`.trimEnd();
+  switch (subcommand) {
+    case 'reset':
+      return discardBlocked(how);
+    case 'restore': {
+      // --staged alone only unstages; the working tree is untouched.
+      const staged = hasFlag(args, 'S', ['--staged']);
+      const worktree = hasFlag(args, 'W', ['--worktree']);
+      return staged && !worktree ? ALLOW : discardBlocked(how);
+    }
+    case 'checkout': {
+      const creates = hasFlag(args, 'b', []);
+      const overwrites = ['--force', '--patch', '--merge', '--ours', '--theirs'];
+      const risky = args.includes('--') || hasFlag(args, 'fBpm', overwrites);
+      const hint = 'switch branches with git switch; create one with git checkout -b';
+      return creates && !risky ? ALLOW : discardBlocked(`${how} (${hint})`);
+    }
+    case 'switch': {
+      const force = ['--force', '--discard-changes', '--force-create'];
+      return hasFlag(args, 'fC', force) ? discardBlocked(how) : ALLOW;
+    }
+    case 'clean': {
+      const dryRun = hasFlag(args, 'n', ['--dry-run']);
+      const interactive = hasFlag(args, 'i', ['--interactive']);
+      return dryRun && !interactive ? ALLOW : discardBlocked(`${how} (git clean -n is allowed)`);
+    }
+    case 'stash': {
+      const action = args[skipOptions(args, 0, new Set())];
+      return action === 'drop' || action === 'clear' ? discardBlocked(how) : ALLOW;
+    }
+    case 'branch':
+      // -D, -M, -C and any --force (-d -f, -m --force, -f <name> <start>) delete or overwrite a branch.
+      return hasFlag(args, 'DMCf', ['--force']) ? discardBlocked(how) : ALLOW;
+    default:
+      return ALLOW;
+  }
 }
 
 const COMMIT_SHORT_WITH_VALUE = 'mFCct';

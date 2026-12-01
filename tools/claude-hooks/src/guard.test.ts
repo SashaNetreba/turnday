@@ -1,9 +1,30 @@
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { checkBashCommand } from './guard.ts';
+import { checkBashCommand, PROTECTED_DIRS, PROTECTED_FILES } from './guard.ts';
+
+describe('.claude/settings.json — Edit rules match what the guard protects from Bash', () => {
+  const settingsPath = fileURLToPath(new URL('../../../.claude/settings.json', import.meta.url));
+  const { permissions } = JSON.parse(readFileSync(settingsPath, 'utf8')) as {
+    permissions: { ask: string[]; deny: string[] };
+  };
+
+  it('asks before an Edit/Write of every protected path', () => {
+    const expected = [
+      ...PROTECTED_DIRS.map((dir) => `Edit(/${dir}/**)`),
+      ...PROTECTED_FILES.map((file) => `Edit(/${file})`),
+    ];
+    const asked = permissions.ask.filter((rule) => rule.startsWith('Edit('));
+    expect([...asked].sort()).toEqual([...expected].sort());
+  });
+
+  it('denies an Edit/Write inside .git', () => {
+    expect(permissions.deny).toContain('Edit(/.git/**)');
+  });
+});
 
 describe('checkBashCommand — blocked', () => {
   it.each([
@@ -61,6 +82,176 @@ describe('checkBashCommand — blocked', () => {
   });
 });
 
+describe('checkBashCommand — commands that discard work are blocked', () => {
+  it.each([
+    // git reset, every form
+    'git reset',
+    'git reset --soft HEAD~1',
+    'git reset --mixed',
+    'git reset --hard',
+    'git reset --hard origin/main',
+    'git reset --keep HEAD',
+    'git reset --merge',
+    'git reset -- src/x.ts',
+    'git reset HEAD src/x.ts',
+    // git restore that touches the working tree
+    'git restore src/x.ts',
+    'git restore .',
+    'git restore --worktree src/x.ts',
+    'git restore -W src/x.ts',
+    'git restore --staged --worktree src/x.ts',
+    'git restore -SW src/x.ts',
+    'git restore --source=HEAD~1 src/x.ts',
+    'git restore -p src/x.ts',
+    // git checkout: everything except -b (switch branches with git switch)
+    'git checkout -- docs/traceability.md',
+    'git checkout .',
+    'git checkout main -- src/x.ts',
+    'git checkout -f',
+    'git checkout -f main',
+    'git checkout --force main',
+    'git checkout main',
+    'git checkout src/x.ts',
+    'git checkout -p',
+    'git checkout --ours src/x.ts',
+    'git checkout -m src/x.ts',
+    'git checkout -B main',
+    // git switch with force
+    'git switch --discard-changes main',
+    'git switch -f main',
+    'git switch --force main',
+    'git switch -C main',
+    'git switch --force-create main',
+    // git clean, except a dry run
+    'git clean',
+    'git clean -f',
+    'git clean -fd',
+    'git clean -fdx',
+    'git clean -i',
+    'git clean -ni',
+    // git stash drop / clear
+    'git stash drop',
+    'git stash drop stash@{1}',
+    'git stash clear',
+    // git branch force-delete / force-overwrite
+    'git branch -D x',
+    'git branch -d -f x',
+    'git branch -df x',
+    'git branch --delete --force x',
+    'git branch -M a b',
+    'git branch -C a b',
+    'git branch -m --force a b',
+    // bypass forms
+    'git -C . reset --soft HEAD',
+    'git --no-pager reset --hard',
+    'env FOO=1 git restore src/x.ts',
+    'FOO=1 git clean -fd',
+    'git status && git clean -fd',
+    'git status; git stash drop',
+    '(git branch -D x)',
+    'bash -c "git checkout -- ."',
+    'echo $(git reset)',
+    'timeout 5 git reset --hard',
+    'pnpm exec git restore .',
+    'git -c alias.r=reset r',
+  ])('blocks %j', (command) => {
+    expect(checkBashCommand(command).block).toBe(true);
+  });
+
+  it('tells Claude to ask the user to run it in their own terminal', () => {
+    const result = checkBashCommand('git reset --hard');
+    expect(result.block && result.reason).toContain('own terminal');
+  });
+});
+
+describe('checkBashCommand — Bash writes into .git/ and protected files are blocked', () => {
+  const repo = { projectDir: '/repo', cwd: '/repo' };
+
+  it.each([
+    // .git, however the path is reached
+    'mv x .git/hooks/pre-commit',
+    'cp x ./.git/config',
+    'sed -i s/a/b/ .git/config',
+    "sed -i '' -e s/a/b/ .git/config",
+    'perl -pi -e s/a/b/ .git/config',
+    'echo x > .git/hooks/pre-commit',
+    'echo x >> .git/info/exclude',
+    'echo x &> .git/x',
+    'cd a && tee .git/x',
+    'bash -c "rm .git/index"',
+    'env A=1 touch .git/x',
+    'rm -rf .git',
+    'mkdir .git/x',
+    'touch /repo/.git/x',
+    'touch /elsewhere/.git/x',
+    'dd if=/dev/zero of=.git/index',
+    'cd .git && touch x',
+    'cd .git/hooks; cp ../../x pre-commit',
+    'D=.git; touch $D/x',
+    'D=.git; touch "${D}/x"',
+    'export D=.git; echo x > $D/x',
+    // one per protected path
+    "echo '{}' > .claude/settings.json",
+    'sed -i s/a/b/ .claude/hooks/guard-bash.js',
+    'cp x lefthook.yml',
+    'tee .github/workflows/ci.yml',
+    'cp a .github/workflows/x.yml',
+    'rm tools/claude-hooks/src/guard.ts',
+    'echo x >> .dependency-cruiser.cjs',
+    'mv x package.json',
+    'sed -i s/a/b/ pnpm-workspace.yaml',
+    'truncate -s 0 eslint.config.js',
+    // forms that reach them
+    'touch /repo/lefthook.yml',
+    'cd tools && rm claude-hooks/src/guard.ts',
+    'cd tools/claude-hooks && touch package.json',
+    'cd packages/domain && cp x ../../package.json',
+    'cd "$(git rev-parse --show-toplevel)" && echo x > lefthook.yml',
+    '(cd docs); touch .claude/x',
+    'git show HEAD:lefthook.yml > lefthook.yml',
+    'mv .claude x',
+    'rm -r tools',
+    'rm -rf .',
+  ])('blocks %j', (command) => {
+    expect(checkBashCommand(command, repo).block).toBe(true);
+  });
+
+  it('resolves relative paths from the cwd the hook reports', () => {
+    const inDomain = { projectDir: '/repo', cwd: '/repo/packages/domain' };
+    expect(checkBashCommand('touch ../../lefthook.yml', inDomain).block).toBe(true);
+    expect(checkBashCommand('touch package.json', inDomain)).toEqual({ block: false });
+  });
+
+  it('points to the Edit tool for protected files', () => {
+    const result = checkBashCommand('cp x lefthook.yml', repo);
+    expect(result.block && result.reason).toContain('Edit tool');
+  });
+
+  it.each([
+    'cat .claude/settings.json',
+    'grep -n test lefthook.yml',
+    'git diff lefthook.yml',
+    'git diff -- .claude/settings.json',
+    'head -5 .github/workflows/ci.yml',
+    'sed -n 1,5p lefthook.yml',
+    "sed 's/.git/x/' notes.md",
+    'cp lefthook.yml /tmp/lefthook.yml',
+    'ls .git',
+    'cat .git/HEAD',
+    'grep -r x .git',
+    'D=.git; cat $D/HEAD',
+    'echo D=.git',
+    'touch packages/domain/package.json',
+    'cd packages/domain && touch package.json',
+    'echo x > .gitignore',
+    'echo x >> .gitattributes',
+    'pnpm test > /dev/null',
+    'git log 2>&1 | head',
+  ])('allows %j', (command) => {
+    expect(checkBashCommand(command, repo)).toEqual({ block: false });
+  });
+});
+
 describe('checkBashCommand — allowed', () => {
   it.each([
     'git status',
@@ -83,8 +274,32 @@ describe('checkBashCommand — allowed', () => {
     'git config get core.hooksPath',
     'lefthook install',
     'pnpm exec lefthook run pre-push',
-    'git checkout -- docs/traceability.md',
     'git log --oneline 2>&1 | head -5',
+    // keeps work: unstage, stash, switch, safe delete, dry run, new branch
+    'git restore --staged src/x.ts',
+    'git restore -S src/x.ts',
+    'git restore --staged .',
+    'git stash',
+    'git stash push -m wip',
+    'git stash pop',
+    'git stash list',
+    'git stash show -p',
+    'git stash apply',
+    'git switch main',
+    'git switch -c feat',
+    'git switch -',
+    'git branch',
+    'git branch feat',
+    'git branch -d x',
+    'git branch -m old new',
+    'git clean -nd',
+    'git clean --dry-run -fd',
+    'git checkout -b feat',
+    'git checkout -b feat origin/main',
+    'git reflog',
+    'echo git reset --hard',
+    'git log --grep=reset',
+    "git commit -m \"$(cat <<'EOF'\nfix: explain why\n\nnever git reset --hard, it can't be undone\nEOF\n)\"",
     "git commit -m \"$(cat <<'EOF'\nfix: don't push yet\n\ngit push comes later\nEOF\n)\"",
     'cat <<EOF > notes.md\ngit push\nEOF',
     'LEFTHOOK_VERBOSE=1 git commit -m x',
@@ -95,15 +310,37 @@ describe('checkBashCommand — allowed', () => {
 
 describe('.claude/hooks/guard-bash.js — the entry Claude Code runs', () => {
   const entry = fileURLToPath(new URL('../../../.claude/hooks/guard-bash.js', import.meta.url));
+  const repo = fileURLToPath(new URL('../../..', import.meta.url)).replace(/\/$/, '');
   const run = (stdin: string) =>
-    spawnSync(process.execPath, [entry], { input: stdin, encoding: 'utf8' });
+    spawnSync(process.execPath, [entry], {
+      input: stdin,
+      encoding: 'utf8',
+      env: { ...process.env, CLAUDE_PROJECT_DIR: repo },
+    });
   const hookInput = (command: string) =>
-    JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } });
+    JSON.stringify({
+      hook_event_name: 'PreToolUse',
+      tool_name: 'Bash',
+      cwd: repo,
+      tool_input: { command },
+    });
+
+  it('exits 2 and points to the Edit tool for a Bash write to lefthook.yml', () => {
+    const result = run(hookInput('echo x >> lefthook.yml'));
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('Edit tool');
+  });
 
   it('exits 2 with a reason for git -C . push', () => {
     const result = run(hookInput('git -C . push'));
     expect(result.status).toBe(2);
     expect(result.stderr).toContain('push');
+  });
+
+  it('exits 2 with a reason for git -C . reset --hard', () => {
+    const result = run(hookInput('git -C . reset --hard'));
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('discards work');
   });
 
   it('exits 0 for git status', () => {

@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Claude Code PreToolUse guard: blocks git push and git hook bypasses in Bash commands.",
+  "description": "Claude Code PreToolUse guard: blocks git push, git hook bypasses, commands that discard work, and writes into .git/ or protected files in Bash commands.",
   "scripts": {
     "test": "vitest run"
   },
