@@ -61,6 +61,88 @@ describe('checkBashCommand — blocked', () => {
   });
 });
 
+describe('checkBashCommand — commands that discard work are blocked', () => {
+  it.each([
+    // git reset, every form
+    'git reset',
+    'git reset --soft HEAD~1',
+    'git reset --mixed',
+    'git reset --hard',
+    'git reset --hard origin/main',
+    'git reset --keep HEAD',
+    'git reset --merge',
+    'git reset -- src/x.ts',
+    'git reset HEAD src/x.ts',
+    // git restore that touches the working tree
+    'git restore src/x.ts',
+    'git restore .',
+    'git restore --worktree src/x.ts',
+    'git restore -W src/x.ts',
+    'git restore --staged --worktree src/x.ts',
+    'git restore -SW src/x.ts',
+    'git restore --source=HEAD~1 src/x.ts',
+    'git restore -p src/x.ts',
+    // git checkout: everything except -b (switch branches with git switch)
+    'git checkout -- docs/traceability.md',
+    'git checkout .',
+    'git checkout main -- src/x.ts',
+    'git checkout -f',
+    'git checkout -f main',
+    'git checkout --force main',
+    'git checkout main',
+    'git checkout src/x.ts',
+    'git checkout -p',
+    'git checkout --ours src/x.ts',
+    'git checkout -m src/x.ts',
+    'git checkout -B main',
+    // git switch with force
+    'git switch --discard-changes main',
+    'git switch -f main',
+    'git switch --force main',
+    'git switch -C main',
+    'git switch --force-create main',
+    // git clean, except a dry run
+    'git clean',
+    'git clean -f',
+    'git clean -fd',
+    'git clean -fdx',
+    'git clean -i',
+    'git clean -ni',
+    // git stash drop / clear
+    'git stash drop',
+    'git stash drop stash@{1}',
+    'git stash clear',
+    // git branch force-delete / force-overwrite
+    'git branch -D x',
+    'git branch -d -f x',
+    'git branch -df x',
+    'git branch --delete --force x',
+    'git branch -M a b',
+    'git branch -C a b',
+    'git branch -m --force a b',
+    // bypass forms
+    'git -C . reset --soft HEAD',
+    'git --no-pager reset --hard',
+    'env FOO=1 git restore src/x.ts',
+    'FOO=1 git clean -fd',
+    'git status && git clean -fd',
+    'git status; git stash drop',
+    '(git branch -D x)',
+    'bash -c "git checkout -- ."',
+    'echo $(git reset)',
+    'timeout 5 git reset --hard',
+    'pnpm exec git restore .',
+    'git -c alias.r=reset r',
+  ])('blocks %j', (command) => {
+    expect(checkBashCommand(command).block).toBe(true);
+  });
+
+  it('tells Claude to ask the user to run it in their own terminal', () => {
+    const result = checkBashCommand('git reset --hard');
+    expect(result.block && result.reason).toContain('own terminal');
+  });
+});
+
 describe('checkBashCommand — allowed', () => {
   it.each([
     'git status',
@@ -83,8 +165,32 @@ describe('checkBashCommand — allowed', () => {
     'git config get core.hooksPath',
     'lefthook install',
     'pnpm exec lefthook run pre-push',
-    'git checkout -- docs/traceability.md',
     'git log --oneline 2>&1 | head -5',
+    // keeps work: unstage, stash, switch, safe delete, dry run, new branch
+    'git restore --staged src/x.ts',
+    'git restore -S src/x.ts',
+    'git restore --staged .',
+    'git stash',
+    'git stash push -m wip',
+    'git stash pop',
+    'git stash list',
+    'git stash show -p',
+    'git stash apply',
+    'git switch main',
+    'git switch -c feat',
+    'git switch -',
+    'git branch',
+    'git branch feat',
+    'git branch -d x',
+    'git branch -m old new',
+    'git clean -nd',
+    'git clean --dry-run -fd',
+    'git checkout -b feat',
+    'git checkout -b feat origin/main',
+    'git reflog',
+    'echo git reset --hard',
+    'git log --grep=reset',
+    "git commit -m \"$(cat <<'EOF'\nfix: explain why\n\nnever git reset --hard, it can't be undone\nEOF\n)\"",
     "git commit -m \"$(cat <<'EOF'\nfix: don't push yet\n\ngit push comes later\nEOF\n)\"",
     'cat <<EOF > notes.md\ngit push\nEOF',
     'LEFTHOOK_VERBOSE=1 git commit -m x',
@@ -104,6 +210,12 @@ describe('.claude/hooks/guard-bash.js — the entry Claude Code runs', () => {
     const result = run(hookInput('git -C . push'));
     expect(result.status).toBe(2);
     expect(result.stderr).toContain('push');
+  });
+
+  it('exits 2 with a reason for git -C . reset --hard', () => {
+    const result = run(hookInput('git -C . reset --hard'));
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('discards work');
   });
 
   it('exits 0 for git status', () => {

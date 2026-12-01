@@ -1,5 +1,6 @@
-// Decides whether a Bash command Claude Code wants to run must be blocked: git push (the user pushes) and any way
-// of bypassing the git hooks (CLAUDE.md: hooks are never bypassed).
+// Decides whether a Bash command Claude Code wants to run must be blocked: git push (the user pushes), any way
+// of bypassing the git hooks (CLAUDE.md: hooks are never bypassed), and git commands that discard work
+// (reset, restore, checkout, switch -f, clean, stash drop/clear, branch -D: the user runs those).
 //
 // Claude Code permission rules match the command text only, so `git -C . push` slips past `Bash(git push *)`.
 // This module parses the shell command instead: it splits it into simple commands (also inside $(…), `…`,
@@ -458,9 +459,72 @@ function checkGit(args: string[]): GuardResult {
     (arg) => arg.length >= '--no-ver'.length && '--no-verify'.startsWith(arg),
   );
   if (noVerify !== undefined) return bypassBlocked(`git ${subcommand} ${noVerify}`);
+  const discard = checkDiscard(subcommand, args.slice(i + 1));
+  if (discard.block) return discard;
   if (subcommand === 'commit') return checkCommit(subArgs);
   if (subcommand === 'config') return checkConfig(subArgs);
   return ALLOW;
+}
+
+const discardBlocked = (how: string) =>
+  block(
+    `${how} discards work; the user decides. Ask the user to run it in their own terminal (CLAUDE.md).`,
+  );
+
+/** True if any argument is one of `long` (or `long=…`), or a short cluster like `-fdx` holds one of `short`. */
+function hasFlag(args: string[], short: string, long: readonly string[]): boolean {
+  return args.some((arg) => {
+    if (arg.startsWith('--')) return long.some((l) => arg === l || arg.startsWith(`${l}=`));
+    if (!arg.startsWith('-')) return false;
+    for (let k = 1; k < arg.length; k++) {
+      if (short.includes(arg.charAt(k))) return true;
+    }
+    return false;
+  });
+}
+
+/**
+ * Commands that throw away work (uncommitted changes, stashes, branches). `args` are everything after the
+ * subcommand, including what follows `--`. The guard can't tell a branch from a path (`git checkout x`), so
+ * checkout is allowed only for creating a branch; switch branches with `git switch`.
+ */
+function checkDiscard(subcommand: string, args: string[]): GuardResult {
+  const how = `git ${subcommand} ${args.join(' ')}`.trimEnd();
+  switch (subcommand) {
+    case 'reset':
+      return discardBlocked(how);
+    case 'restore': {
+      // --staged alone only unstages; the working tree is untouched.
+      const staged = hasFlag(args, 'S', ['--staged']);
+      const worktree = hasFlag(args, 'W', ['--worktree']);
+      return staged && !worktree ? ALLOW : discardBlocked(how);
+    }
+    case 'checkout': {
+      const creates = hasFlag(args, 'b', []);
+      const overwrites = ['--force', '--patch', '--merge', '--ours', '--theirs'];
+      const risky = args.includes('--') || hasFlag(args, 'fBpm', overwrites);
+      const hint = 'switch branches with git switch; create one with git checkout -b';
+      return creates && !risky ? ALLOW : discardBlocked(`${how} (${hint})`);
+    }
+    case 'switch': {
+      const force = ['--force', '--discard-changes', '--force-create'];
+      return hasFlag(args, 'fC', force) ? discardBlocked(how) : ALLOW;
+    }
+    case 'clean': {
+      const dryRun = hasFlag(args, 'n', ['--dry-run']);
+      const interactive = hasFlag(args, 'i', ['--interactive']);
+      return dryRun && !interactive ? ALLOW : discardBlocked(`${how} (git clean -n is allowed)`);
+    }
+    case 'stash': {
+      const action = args[skipOptions(args, 0, new Set())];
+      return action === 'drop' || action === 'clear' ? discardBlocked(how) : ALLOW;
+    }
+    case 'branch':
+      // -D, -M, -C and any --force (-d -f, -m --force, -f <name> <start>) delete or overwrite a branch.
+      return hasFlag(args, 'DMCf', ['--force']) ? discardBlocked(how) : ALLOW;
+    default:
+      return ALLOW;
+  }
 }
 
 const COMMIT_SHORT_WITH_VALUE = 'mFCct';

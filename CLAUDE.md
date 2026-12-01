@@ -46,6 +46,8 @@ Hard rules:
 - Run repo tools with `pnpm exec <tool>` (or a `pnpm` script), never `npx`.
 - Git hooks (`lefthook.yml`) and a Claude Code Bash guard (`.claude/hooks/guard-bash.js`) enforce the gate and block
   push. Never bypass them (`--no-verify`, `commit -n`, `LEFTHOOK=0`, `core.hooksPath`, `lefthook uninstall`).
+- The guard also blocks commands that discard work (git reset, restore, checkout, switch -f, clean, stash drop/clear,
+  branch -D); ask the user to run them in their own terminal. Switch branches with `git switch`.
 
 ## Before every commit
 
