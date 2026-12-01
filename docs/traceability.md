@@ -30,7 +30,7 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 | R5d Priority | 10 | covered |
 | R5e Deferred tasks on the new day | 1 | covered |
 | R5f Weekend | 12 | covered |
-| R5g Carry-over | 11 | covered |
+| R5g Carry-over | 13 | covered |
 | R5h Weekend alternative | 8 | covered |
 | R6 Default crew size | 3 | covered |
 | R7 Any housekeeper, any cottage | 7 | covered |
@@ -57,7 +57,7 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 | 4 | 1 | covered |
 | 5 | 1 | covered |
 | 6 | 0 | **NOT COVERED** |
-| 7 | 3 | covered |
+| 7 | 4 | covered |
 | 8 | 1 | covered |
 | 9 | 2 | covered |
 | 10 | 0 | **NOT COVERED** |
@@ -206,6 +206,7 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 
 - packages/domain/src/R10b.reserve.test.ts › R10b — reserve › R10b / R5g: on the week’s last day a task that can be carried over is carried over, never given to a free reserve
 - packages/domain/src/R5f.weekend.test.ts › R5f — properties › invariant 16 / R5f / R5g: over two chained weeks, a carried-in task that can wait until Monday is not staffed on the next week’s Saturday or Sunday
+- packages/domain/src/R5g.carry-over.test.ts › R5g — carry-over › R5g: DEADLINE_PASSED shortfalls are listed earliest deadline first, then lowest cottage, then departure date
 - packages/domain/src/R5g.carry-over.test.ts › R5g — carry-over › R5g: a carried task that can no longer be finished on the first day goes to shortfall as DEADLINE_PASSED
 - packages/domain/src/R5g.carry-over.test.ts › R5g — carry-over › R5g: a carried task that departs on or after the first day of the week is rejected as invalid input
 - packages/domain/src/R5g.carry-over.test.ts › R5g — carry-over › R5g: a carried-over task's tight / at-risk flags are recalculated for the next week's first day
@@ -215,6 +216,7 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 - packages/domain/src/R5g.carry-over.test.ts › R5g — carry-over › R5g: two carried tasks for the same cottage and departure date are rejected as invalid input, listing them
 - packages/domain/src/R5g.carry-over.test.ts › R5g — properties › invariant 1 / R5g: over two chained weeks every task is staffed, in shortfall or carried over, exactly once
 - packages/domain/src/R5g.carry-over.test.ts › R5g — properties › invariant 1 / R9a / R5g: after assignment, over two chained weeks, every task is staffed, in shortfall or carried over, exactly once, and no day staffs more than its available people
+- packages/domain/src/R5g.carry-over.test.ts › R5g — properties › invariant 7 / R5g: shuffling carriedOver does not change the schedule
 
 ### R5h Weekend alternative
 
@@ -374,6 +376,7 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 - packages/domain/src/R11-R12.even-distribution.test.ts › R11 / R12 — properties › invariant 7 / R10 / R10b: shuffling the order of the availability entries does not change the schedule
 - packages/domain/src/R11-R12.even-distribution.test.ts › R11 / R12 — properties › invariant 7 / R11 / R10b: shuffling the order of the housekeepers in the input does not change the schedule
 - packages/domain/src/R5c-R5e.deferral.test.ts › R5c–R5e — properties › invariant 7 / R5d: the same tasks in any order give the same plan
+- packages/domain/src/R5g.carry-over.test.ts › R5g — properties › invariant 7 / R5g: shuffling carriedOver does not change the schedule
 
 ### Invariant 8
 

@@ -113,8 +113,9 @@ export function planDays({ tasks, headcount, week, config, carriedOver = [] }: P
   const lastDay = lastDayOf(week);
 
   // R5g: carried-in tasks are candidates from the first day, unless they no longer fit there.
+  // In deadline order, so the DEADLINE_PASSED shortfalls never follow the input order (invariant 7).
   let waiting: CleaningTask[] = [];
-  for (const task of carriedOver) {
+  for (const task of [...carriedOver].sort(byDeadline)) {
     if (fitsOn(task, week.start, config)) waiting.push(task);
     else shortfall.push({ task, reason: 'DEADLINE_PASSED' });
   }

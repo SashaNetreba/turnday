@@ -12,6 +12,8 @@ import {
 } from './index.js';
 import {
   bookingArb,
+  carriedDeadlineWeekArb,
+  departure,
   headcountArb,
   headcountFor,
   lastStay,
@@ -22,6 +24,7 @@ import {
   twoWeekTeamArb,
   weekArb,
   weekBoundaryTwoWeekScenarioArb,
+  type CarriedDeadlineWeekScenario,
 } from './test-fixtures.js';
 
 const cottages = seedCottages();
@@ -124,6 +127,34 @@ describe('R5g — carry-over', () => {
     expect(p.tasks).toEqual([]);
     expect(p.carriedOver).toEqual([]);
     expect(p.shortfall).toEqual([{ task: carried[0], reason: 'DEADLINE_PASSED' }]);
+  });
+
+  it('R5g: DEADLINE_PASSED shortfalls are listed earliest deadline first, then lowest cottage, then departure date', () => {
+    // Next guests Mon 23: 5 at 12:00; 1, 2 and 3 at 13:00. Mon 10:00 + 270 min = 14:30 — none fits.
+    // 3 departed Sat 21 and Sun 22 (same deadline, same cottage → departure date decides).
+    // Consistent bookings can't give that: two departures with the same next guest stand for an inconsistent export
+    // (e.g. a duplicate or overlapping booking). The departure tie-break keeps the report order stable even then.
+    const carried = deriveCleaningTasks(
+      [
+        ...departure(5, '2026-11-22', '2026-11-23', '12:00'),
+        ...departure(1, '2026-11-22', '2026-11-23', '13:00'),
+        ...departure(2, '2026-11-22', '2026-11-23', '13:00'),
+        ...departure(3, '2026-11-21', '2026-11-23', '13:00'),
+        ...departure(3, '2026-11-22'),
+      ],
+      cottages,
+      week,
+      config,
+    );
+    const p = plan([], headcountFor(nextWeek, 3), nextWeek, [...carried].reverse());
+
+    expect(p.shortfall.map((s) => [s.task.cottageNumber, s.task.departureDate, s.reason])).toEqual([
+      [5, '2026-11-22', 'DEADLINE_PASSED'],
+      [1, '2026-11-22', 'DEADLINE_PASSED'],
+      [2, '2026-11-22', 'DEADLINE_PASSED'],
+      [3, '2026-11-21', 'DEADLINE_PASSED'],
+      [3, '2026-11-22', 'DEADLINE_PASSED'],
+    ]);
   });
 
   it('R5g: two carried tasks for the same cottage and departure date are rejected as invalid input, listing them', () => {
@@ -266,6 +297,38 @@ describe('R5g — properties', () => {
           carriedIn = [...s.carriedOver];
         }
       }),
+    );
+  });
+
+  it('invariant 7 / R5g: shuffling carriedOver does not change the schedule', () => {
+    const carriedOf = (s: CarriedDeadlineWeekScenario): CleaningTask[] =>
+      deriveCleaningTasks(
+        s.carriedBookings,
+        cottages,
+        { start: addDays(s.week.start, -7) },
+        config,
+      );
+    fc.assert(
+      fc.property(
+        carriedDeadlineWeekArb.chain((s) =>
+          fc.tuple(
+            fc.constant(s),
+            fc.shuffledSubarray(carriedOf(s), { minLength: carriedOf(s).length }),
+          ),
+        ),
+        ([s, shuffled]) => {
+          const input = {
+            tasks: deriveCleaningTasks(s.bookings, cottages, s.week, config),
+            housekeepers: s.housekeepers,
+            availability: s.availability,
+            week: s.week,
+            config,
+          };
+          expect(scheduleWeek({ ...input, carriedOver: shuffled })).toEqual(
+            scheduleWeek({ ...input, carriedOver: carriedOf(s) }),
+          );
+        },
+      ),
     );
   });
 });

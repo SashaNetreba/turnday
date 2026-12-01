@@ -685,6 +685,55 @@ export const twoWeekTeamArb: fc.Arbitrary<TwoWeekTeamScenario> = weekArb.chain((
     }),
 );
 
+/** A team week plus bookings for tasks carried in from the previous week (R5g). */
+export interface CarriedDeadlineWeekScenario extends TeamWeekScenario {
+  /** Departures on the previous week's last 3 days; each cottage's next guest arrives on `week.start`. */
+  readonly carriedBookings: Booking[];
+}
+
+/**
+ * Team weeks (any start) with 2–8 carried tasks for the DEADLINE_PASSED order (R5g, invariant 7). Teams: mostly small
+ * (1–4 regulars, 0–2 reserves), one in four realistic (5–6 regulars, 1–2 reserves — the resort has 5 + 1); up to 15
+ * departures in the week. Carried: cottage × day −3…−1 (no duplicates; a cottage may depart on two days), the next
+ * guest on the week's first day with one check-in per cottage from a short list, so deadlines tie and most no longer
+ * fit (10:00 + 270 / 300 min) → several DEADLINE_PASSED, some still waiting.
+ */
+export const carriedDeadlineWeekArb: fc.Arbitrary<CarriedDeadlineWeekScenario> = fc
+  .tuple(
+    fc.oneof(
+      {
+        weight: 3,
+        arbitrary: weekArb.chain((w) => teamArb(w, { min: 1, max: 4 }, { min: 0, max: 2 }, 15)),
+      },
+      {
+        weight: 1,
+        arbitrary: weekArb.chain((w) => teamArb(w, { min: 5, max: 6 }, { min: 1, max: 2 }, 15)),
+      },
+    ),
+    fc.uniqueArray(fc.tuple(teamCottageArb, fc.integer({ min: -3, max: -1 })), {
+      minLength: 2,
+      maxLength: 8,
+      selector: ([cottage, offset]) => `${String(cottage)}@${String(offset)}`,
+    }),
+    fc.func(fc.constantFrom('11:00', '12:00', '13:00', '14:30', '14:50', '15:00', '16:00')),
+  )
+  .map(([scenario, carried, checkinOf]) => {
+    const start = scenario.week.start;
+    const outs = carried.map(([cottage, offset]) =>
+      booking(
+        `OUT/${String(cottage)}@${String(offset)}`,
+        cottage,
+        addDays(start, offset - 3),
+        addDays(start, offset),
+      ),
+    );
+    const ins = [...new Set(carried.map(([cottage]) => cottage))].map((cottage) => ({
+      ...booking(`IN/${String(cottage)}`, cottage, start, addDays(start, 7)),
+      checkinTime: localTime(checkinOf(cottage)),
+    }));
+    return { ...scenario, carriedBookings: [...outs, ...ins] };
+  });
+
 /**
  * Team weeks for the assignment properties: (a) broad — 1–8 regulars, 0–2 reserves, up to 25 departures, any week
  * start; (b) reserve-heavy — 1–2 regulars, 2 reserves, so days run out of regulars and reserves get called.
