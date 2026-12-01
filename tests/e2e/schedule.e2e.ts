@@ -63,6 +63,26 @@ test('the manager sees a reserve call and a shortfall in a busy week (Mon 16 Nov
   await expect(cottage7.getByRole('cell', { name: 'NO_STAFF', exact: true })).toBeVisible();
 });
 
+test('submitting without a file is blocked in the browser: nothing is sent to the API', async ({
+  page,
+}) => {
+  const apiRequests: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().includes('/api/')) apiRequests.push(r.url());
+  });
+  await page.goto('/');
+  await page.getByLabel('Week starting (Monday)').fill('2026-11-09');
+
+  await page.getByRole('button', { name: 'Show schedule' }).click();
+
+  // The file input is required, so the browser refuses to submit the form (constraint validation).
+  const file = page.getByLabel('RezLynx Guest List CSV');
+  expect(await file.evaluate((el: HTMLInputElement) => el.validity.valueMissing)).toBe(true);
+  await expect(page.locator('form:invalid')).toHaveCount(1);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  expect(apiRequests).toEqual([]);
+});
+
 test('the manager sees the reason when the week does not start on a Monday', async ({ page }) => {
   await showSchedule(page, '2026-11-13'); // a Friday
 
