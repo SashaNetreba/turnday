@@ -6,13 +6,15 @@ The domain rules are in `docs/domain-model.md` — read it before changing anyth
 
 ## Architecture (hexagonal / ports & adapters)
 
-Target layout. Today only `packages/domain` is built; `apps/*` are empty stubs and `infrastructure` does not exist yet.
+Target layout (ADR 0005). Today only `packages/domain` is built; `apps/*` are empty stubs and no adapter package exists yet.
 
 ```
-apps/web        React + Vite (manager UI + housekeeper mobile PWA)
-apps/api        NestJS REST API — thin: validates input, calls the domain, maps errors
-packages/domain pure TypeScript business logic — NO framework, NO I/O, NO Date.now()
-infrastructure  adapters: Prisma/PostgreSQL, RezLynx CSV importer, (later) RezLynx API
+apps/web          React + Vite (manager UI + housekeeper mobile PWA)
+apps/api          NestJS REST API — thin: validates input, calls the domain, maps errors
+packages/domain   pure TypeScript business logic — NO framework, NO I/O, NO Date.now()
+  src/{time,tasks,staff,plan,assign}/   pipeline steps; src/index.ts is the only public entry point
+  test/{rules,unit,support}/            rule tests, helper unit tests, fixtures
+packages/<adapter> adapters, one workspace package each: Prisma/PostgreSQL, RezLynx CSV importer, (later) RezLynx API
 ```
 
 Hard rules:

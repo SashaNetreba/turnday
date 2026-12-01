@@ -37,6 +37,7 @@ pnpm verify   # lint + typecheck + architecture check + unit tests
   - [0002 — TypeScript end to end, Vitest + Playwright](docs/adr/0002-typescript-and-test-stack.md)
   - [0003 — Wall-clock local time in the domain](docs/adr/0003-wall-clock-time-in-domain.md)
   - [0004 — Plan days by headcount before assigning people](docs/adr/0004-plan-days-before-assigning-people.md)
+  - [0005 — Domain folders by pipeline step, tests outside src, adapters as packages](docs/adr/0005-domain-folder-layout.md)
 
 ## How this was built
 
