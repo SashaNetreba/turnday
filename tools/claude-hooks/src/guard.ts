@@ -528,8 +528,9 @@ function checkAssignment(name: string, value: string): GuardResult {
 // Edit tool, which asks the user (.claude/settings.json); a Bash write would skip that prompt. A heuristic: it
 // knows the common writing commands and redirections, not interpreters (node -e, python -c) or xargs input.
 
-const PROTECTED_DIRS = ['.claude', '.github', 'tools/claude-hooks'];
-const PROTECTED_FILES = [
+// Kept in step with the Edit ask rules in .claude/settings.json by a test in guard.test.ts.
+export const PROTECTED_DIRS = ['.claude', '.github', 'tools/claude-hooks'];
+export const PROTECTED_FILES = [
   'lefthook.yml',
   '.dependency-cruiser.cjs',
   'package.json',

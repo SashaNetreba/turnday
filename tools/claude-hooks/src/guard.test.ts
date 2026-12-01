@@ -1,9 +1,30 @@
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { checkBashCommand } from './guard.ts';
+import { checkBashCommand, PROTECTED_DIRS, PROTECTED_FILES } from './guard.ts';
+
+describe('.claude/settings.json — Edit rules match what the guard protects from Bash', () => {
+  const settingsPath = fileURLToPath(new URL('../../../.claude/settings.json', import.meta.url));
+  const { permissions } = JSON.parse(readFileSync(settingsPath, 'utf8')) as {
+    permissions: { ask: string[]; deny: string[] };
+  };
+
+  it('asks before an Edit/Write of every protected path', () => {
+    const expected = [
+      ...PROTECTED_DIRS.map((dir) => `Edit(/${dir}/**)`),
+      ...PROTECTED_FILES.map((file) => `Edit(/${file})`),
+    ];
+    const asked = permissions.ask.filter((rule) => rule.startsWith('Edit('));
+    expect([...asked].sort()).toEqual([...expected].sort());
+  });
+
+  it('denies an Edit/Write inside .git', () => {
+    expect(permissions.deny).toContain('Edit(/.git/**)');
+  });
+});
 
 describe('checkBashCommand — blocked', () => {
   it.each([

@@ -20,6 +20,14 @@
       "Bash(ls *)"
     ],
     "ask": [
+      "Edit(/.claude/**)",
+      "Edit(/lefthook.yml)",
+      "Edit(/.github/**)",
+      "Edit(/tools/claude-hooks/**)",
+      "Edit(/.dependency-cruiser.cjs)",
+      "Edit(/package.json)",
+      "Edit(/pnpm-workspace.yaml)",
+      "Edit(/eslint.config.js)",
       "Bash(git commit *)",
       "Bash(docker *)",
       "Bash(pnpm dlx *)",
@@ -28,6 +36,7 @@
       "Bash(rm *)"
     ],
     "deny": [
+      "Edit(/.git/**)",
       "Bash(git push *)",
       "Bash(git *--no-verify*)",
       "Bash(git reset --hard *)",
