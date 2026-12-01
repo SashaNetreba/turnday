@@ -19,7 +19,9 @@ except BookRef, Arrival, Departure and RoomID while parsing. Playwright E2E test
 
 Two API policies hold for this slice and are not domain rules. The week start must be a **Monday** (else 400); the
 domain's `PlanningWeek` stays weekday-free (R1). A RoomID that isn't in the seed cottage table is rejected with a
-**400** naming it, so the slice never drops a booking silently; import warnings replace this in TURN-9.
+**400** naming it, so the slice never drops a booking silently; import warnings replace this in TURN-9. For the same
+reason the importer rejects a row whose Departure is not after its Arrival, and an exact duplicate BookRef
+(domain-model §8).
 
 ## Alternatives considered
 - Wait for the database (TURN-10) before any API — the first API and E2E tests would come late, together with the

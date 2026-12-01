@@ -38,6 +38,10 @@ export function guestListColumns(header: readonly string[]): (Column | false)[] 
  * the source of truth, and the type check and warnings come with the full importer (TURN-9).
  */
 export function parseGuestList(csv: string): Booking[] {
+  // No header line at all (csv-parse never calls `columns` then): every required column is missing (§8).
+  // trim() also strips a lone BOM (U+FEFF counts as whitespace), so a BOM-only file is empty too.
+  if (csv.trim() === '') guestListColumns([]);
+
   let rows: Row[];
   try {
     rows = parse<Row, GuestListRecord>(csv, {
@@ -53,18 +57,45 @@ export function parseGuestList(csv: string): Booking[] {
     throw error;
   }
 
+  rejectDuplicateRefs(rows);
+
   return rows.map(({ record, line }) => {
     const at = (message: string): GuestListError =>
       new GuestListError(`line ${String(line)}: ${message}`);
+    const arrivalDate = dateOf('Arrival', record.Arrival, at);
+    const departureDate = dateOf('Departure', record.Departure, at);
+    // §8: rejected here, not left to the domain to ignore (R1), so the booking is never dropped unseen.
+    if (departureDate <= arrivalDate) {
+      throw at(
+        `Departure ${dayOf(record.Departure)} is not after Arrival ${dayOf(record.Arrival)}`,
+      );
+    }
     return {
       externalRef: record.BookRef,
       cottageNumber: cottageNumberOf(record.RoomID, at),
-      arrivalDate: dateOf('Arrival', record.Arrival, at),
-      departureDate: dateOf('Departure', record.Departure, at),
+      arrivalDate,
+      departureDate,
       status: 'CONFIRMED',
     };
   });
 }
+
+/** §8: the same BookRef twice in one file. `X/1` and `X/2` are different refs (one group booking, two cottages). */
+function rejectDuplicateRefs(rows: readonly Row[]): void {
+  const linesByRef = new Map<string, number[]>();
+  for (const { record, line } of rows) {
+    linesByRef.set(record.BookRef, [...(linesByRef.get(record.BookRef) ?? []), line]);
+  }
+  const duplicates = [...linesByRef]
+    .filter(([, lines]) => lines.length > 1)
+    .map(([ref, lines]) => `${ref} (lines ${lines.join(', ')})`);
+  if (duplicates.length > 0) {
+    throw new GuestListError(`Duplicate BookRef(s): ${duplicates.join('; ')}`);
+  }
+}
+
+/** `01/12/2026 00:00:00` → `01/12/2026`, for messages in the export's own format. */
+const dayOf = (value: string): string => value.split(' ')[0] ?? value;
 
 /** `1` or `1.0` → 1 (§8). */
 function cottageNumberOf(value: string, at: (message: string) => GuestListError): number {

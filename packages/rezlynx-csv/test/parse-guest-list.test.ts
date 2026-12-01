@@ -132,6 +132,59 @@ describe('parseGuestList — RezLynx Guest List export (docs/domain-model.md §8
     );
   });
 
+  it('fails on an empty file: no header, so every required column is missing', () => {
+    const bomOnly = String.fromCharCode(0xfeff) + '\n';
+
+    for (const empty of ['', bomOnly]) {
+      expect(() => parseGuestList(empty)).toThrow(GuestListError);
+      expect(() => parseGuestList(empty)).toThrow(
+        'Missing required column(s): BookRef, Arrival, Departure, RoomID',
+      );
+    }
+  });
+
+  it('reads a header with no rows as an empty export', () => {
+    expect(parseGuestList(csv(HEADER))).toEqual([]);
+  });
+
+  it('fails with the line number when Departure is before or on Arrival', () => {
+    const before = csv(HEADER, row('A/1', '3', '04/12/2026', '01/12/2026'));
+    const sameDay = csv(
+      HEADER,
+      row('A/1', '3', '01/12/2026', '04/12/2026'),
+      row('B/1', '4', '04/12/2026', '04/12/2026'),
+    );
+
+    expect(() => parseGuestList(before)).toThrow(
+      'line 2: Departure 01/12/2026 is not after Arrival 04/12/2026',
+    );
+    expect(() => parseGuestList(sameDay)).toThrow(
+      'line 3: Departure 04/12/2026 is not after Arrival 04/12/2026',
+    );
+  });
+
+  it('fails on the same BookRef twice, naming the ref and its lines', () => {
+    const text = csv(
+      HEADER,
+      row('A/1', '3', '01/12/2026', '04/12/2026'),
+      row('B/1', '4', '01/12/2026', '04/12/2026'),
+      row('A/1', '5', '01/12/2026', '04/12/2026'),
+    );
+
+    expect(() => parseGuestList(text)).toThrow(GuestListError);
+    expect(() => parseGuestList(text)).toThrow('Duplicate BookRef(s): A/1 (lines 2, 4)');
+  });
+
+  it('accepts refs with the same base and a different suffix: one group booking, several cottages', () => {
+    const text = csv(
+      HEADER,
+      row('XX000900/1', '3', '01/12/2026', '04/12/2026'),
+      row('XX000900/2', '4', '01/12/2026', '04/12/2026'),
+    );
+
+    expect(parseGuestList(text).map((b) => b.externalRef)).toEqual(['XX000900/1', 'XX000900/2']);
+  });
+
   it('reports a malformed CSV (an unclosed quote) as a GuestListError', () => {
     const text = csv(HEADER, row('A/1', '3', '01/12/2026', '04/12/2026').replace('"A/1"', '"A/1'));
 

@@ -31,9 +31,13 @@ afterAll(async () => {
 });
 
 /** POST /api/schedule with a CSV upload and a week start, as the web page sends it. */
-const schedule = (csv: string | undefined, weekStart?: string): request.Test => {
+const schedule = (
+  csv: string | Buffer | undefined,
+  weekStart?: string,
+  { field = 'file', filename = 'guest-list.csv' } = {},
+): request.Test => {
   let req = request(app.getHttpServer()).post('/api/schedule');
-  if (csv !== undefined) req = req.attach('file', Buffer.from(csv), 'guest-list.csv');
+  if (csv !== undefined) req = req.attach(field, Buffer.from(csv), filename);
   if (weekStart !== undefined) req = req.field('weekStart', weekStart);
   return req;
 };
@@ -120,6 +124,66 @@ describe('POST /api/schedule — CSV upload + week start → schedule (ADR 0006)
     const res = await schedule(tooLarge, '2026-11-09');
 
     expect(res.status).toBe(413);
+  });
+
+  describe('negative and boundary uploads', () => {
+    const [header = '', firstRow = ''] = sample.split('\n'); // firstRow: TEST0001/1, cottage 1, 14/11 → 15/11
+
+    it('rejects an empty file with a 400: no header, so every required column is missing', async () => {
+      const res = await schedule('', '2026-11-09');
+
+      expect(res.status).toBe(400);
+      expect(messageOf(res)).toBe(
+        'Missing required column(s): BookRef, Arrival, Departure, RoomID',
+      );
+    });
+
+    it('accepts a header-only CSV as an empty export: 200 and an empty schedule', async () => {
+      const res = await schedule(`${header}\n`, '2026-11-09');
+
+      expect(res.status).toBe(200);
+      const body = res.body as WeekSchedule;
+      expect([body.assignments, body.carriedOver, body.shortfall]).toEqual([[], [], []]);
+    });
+
+    it('rejects a booking whose Departure is before its Arrival with a 400 naming the line', async () => {
+      const swapped = firstRow.replace(
+        '"14/11/2026 00:00:00","15/11/2026 00:00:00"',
+        '"15/11/2026 00:00:00","14/11/2026 00:00:00"',
+      );
+
+      const res = await schedule(`${header}\n${swapped}\n`, '2026-11-09');
+
+      expect(res.status).toBe(400);
+      expect(messageOf(res)).toBe('line 2: Departure 14/11/2026 is not after Arrival 15/11/2026');
+    });
+
+    it('rejects the same BookRef twice with a 400 naming the ref and its lines', async () => {
+      const sameRefCottage2 = firstRow.replace('"1","STABLE"', '"2","STABLE"');
+
+      const res = await schedule(`${header}\n${firstRow}\n${sameRefCottage2}\n`, '2026-11-09');
+
+      expect(res.status).toBe(400);
+      expect(messageOf(res)).toBe('Duplicate BookRef(s): TEST0001/1 (lines 2, 3)');
+    });
+
+    it('rejects a file sent under another field name with a 400', async () => {
+      const res = await schedule(sample, '2026-11-09', { field: 'csv' });
+
+      expect(res.status).toBe(400);
+      expect(messageOf(res)).toBe('Unexpected file field - csv');
+    });
+
+    it('rejects a file that is not a CSV export (PNG bytes) with a 400', async () => {
+      const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
+
+      const res = await schedule(png, '2026-11-09', { filename: 'photo.png' });
+
+      expect(res.status).toBe(400);
+      expect(messageOf(res)).toBe(
+        'Missing required column(s): BookRef, Arrival, Departure, RoomID',
+      );
+    });
   });
 
   it('rejects a CSV without a required column with a 400 naming it', async () => {
