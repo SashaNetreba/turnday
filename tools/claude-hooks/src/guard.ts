@@ -529,9 +529,11 @@ function checkAssignment(name: string, value: string): GuardResult {
 // knows the common writing commands and redirections, not interpreters (node -e, python -c) or xargs input.
 
 // Kept in step with the Edit ask rules in .claude/settings.json by a test in guard.test.ts.
-export const PROTECTED_DIRS = ['.claude', '.github', 'tools/claude-hooks'];
+export const PROTECTED_DIRS = ['.claude', '.github', 'tools/claude-hooks', 'tools/gitleaks'];
 export const PROTECTED_FILES = [
   'lefthook.yml',
+  '.gitleaks.toml',
+  '.gitleaksignore', // doesn't exist; creating one would switch findings off
   '.dependency-cruiser.cjs',
   'package.json',
   'pnpm-workspace.yaml',
