@@ -5,7 +5,16 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Version updates wait until a release is 7 days old. Security updates are not delayed:
+    # cooldown applies to version updates only.
+    cooldown:
+      default-days: 7
     groups:
+      # All NestJS packages move together, major updates included. Must stay above dev-dependencies:
+      # a dependency joins the first group it matches, and @nestjs/testing is a devDependency.
+      nestjs:
+        patterns:
+          - '@nestjs/*'
       # minor and patch updates of devDependencies arrive as one PR;
       # major updates are not grouped, so each one gets its own PR.
       dev-dependencies:
@@ -23,3 +32,5 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
