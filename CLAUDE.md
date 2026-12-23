@@ -43,6 +43,11 @@ Hard rules:
 - `pnpm test:e2e` — builds, starts API + `vite preview`, runs Playwright. Once per machine:
   `pnpm --filter @turnday/e2e e2e:install` (never `pnpm exec playwright install`). `pnpm test:e2e:ui` opens UI mode.
 - API and E2E tests write raw Allure results to `allure-results/` (CI artifact); the HTML report comes with TURN-13.
+- `brew install gitleaks` — once per machine; without it the pre-commit and pre-push hooks fail. The version
+  and checksum CI uses are pinned in `tools/gitleaks/version.env` (Dependabot doesn't update it): bump both by hand, to a
+  release at least 7 days old. The hooks warn, without failing, if the local version differs.
+- `bash tools/gitleaks/self-test.sh` — proves the rules still catch bad samples; run it after changing `.gitleaks.toml`
+  or `tools/gitleaks/` (CI runs it every time).
 
 ## How we work
 
@@ -83,6 +88,16 @@ Hard rules:
 ## Privacy — non-negotiable
 
 - Real RezLynx exports contain guest names. They never enter the repo. Only `tests/fixtures/*.sample.csv` (anonymised) is committed.
+- Two checks enforce this: gitleaks (`.gitleaks.toml`, in pre-commit, pre-push and CI) and
+  `packages/rezlynx-csv/test/fixtures-anonymised.test.ts` (fixture content; no documents or spreadsheets outside the fixtures).
+- If gitleaks blocks a commit: never bypass it, and don't paste the file's content anywhere. The output names the file,
+  line and rule.
+  - Real guest data: the user unstages the file (`git restore --staged <file>`) and moves it out of the repo.
+  - A secret: remove it from the code, and replace it with a new one if it was ever pushed.
+  - A false positive: narrow the rule in `.gitleaks.toml` with the user's OK and add a self-test case. No `gitleaks:allow`
+    comments (ignored) and no `.gitleaksignore`.
+- If pre-push or CI finds it, the data is already in a commit; deleting the file later doesn't remove it. Stop and tell the
+  user: the history must be rewritten, and after a push it counts as published.
 - The importer must never read or store `GuestName`, rates, totals, GDS/CRS refs.
 - Seed data uses fictional housekeeper names.
 - No secrets in code; config via `.env` (git-ignored). `.env.example` will be added with the first env variable

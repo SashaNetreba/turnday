@@ -9,6 +9,7 @@ Which tests cover which rule is listed in the generated [traceability matrix](tr
 | Level | What it proves | Tool | Status | Command |
 |---|---|---|---|---|
 | Static | Types are sound (`strict`, no `any`), lint rules hold, the domain never reads the system clock | TypeScript, ESLint (`strictTypeChecked`, `no-restricted-syntax` for `Date.now()` and argument-less `new Date()`) | exists | `pnpm lint`, `pnpm typecheck` |
+| Secrets and guest data | No secret and no RezLynx guest list is committed; fixtures hold only invented guests | gitleaks (`.gitleaks.toml`), Vitest (`fixtures-anonymised.test.ts`) | exists | git hooks and CI; `bash tools/gitleaks/self-test.sh`, `pnpm test` |
 | Unit — example | One rule, one concrete scenario with readable dates and times (e.g. "Fri 13 Nov, cottage 5") | Vitest | exists | `pnpm test` |
 | Property-based | An invariant from §6 holds for any generated week of bookings and overrides | Vitest + fast-check | exists | `pnpm test` |
 | Architecture | `packages/domain` stays pure: no apps, Prisma, NestJS, React or Node built-ins; no cycles; folders depend one way (`time ← tasks, staff ← plan ← assign`, ADR 0005) | dependency-cruiser | exists | `pnpm arch` |
@@ -22,9 +23,24 @@ Which tests cover which rule is listed in the generated [traceability matrix](tr
 `pnpm verify` (lint + typecheck + arch + unit/property tests) runs in CI on every push and pull request.
 CI then runs `pnpm test:matrix` and fails if the committed `docs/traceability.md` differs from the regenerated one.
 The `api` and `e2e` CI jobs run `pnpm test:api` and `pnpm test:e2e`; pre-push runs `pnpm test:api` locally.
+The `gitleaks` CI job runs the self-test and scans the history and the files.
 
 API and E2E test titles carry no rule IDs: the matrix reads only the domain test report, so an ID there would credit
 nothing. The API-only policies (Monday week start, unknown RoomID → 400) are covered there, not in the matrix (ADR 0006).
+
+## Secrets and guest data
+
+- **gitleaks** runs through `tools/gitleaks/scan.sh`: staged changes in pre-commit, the local branches' history in pre-push,
+  history and files in the CI job `gitleaks`. It uses the default secret rules plus two for the RezLynx Guest List: its
+  header and its rows. The script fails if gitleaks is missing or git can't read the repo.
+- **The self-test** (`tools/gitleaks/self-test.sh`, first in the CI job) builds bad samples with an invented guest at run time
+  and expects each rule to catch them. If a rule stops matching, CI goes red. No bad sample is stored in the repo.
+- **The fixture test** covers what gitleaks doesn't: `tests/fixtures/*.sample.csv` is exempt from the two guest list rules, so
+  the test checks every guest name against a fixed list of invented ones, and that booking refs, rates and GDS/CRS refs are
+  invented too. It also rejects document and spreadsheet files anywhere else. It reads the staged version of each file and
+  reports file, line and column, never the value, because CI logs are public.
+- **Not detected, so review must catch it:** a guest name typed into code or text, a screenshot that shows real guests, and a
+  binary export renamed to another extension.
 
 ## Reports
 
