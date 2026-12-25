@@ -4,6 +4,10 @@ import { describe, expect, it } from 'vitest';
 
 import { GuestListError, parseGuestList } from '../src/index.js';
 import { guestListColumns } from '../src/parse-guest-list.js';
+import { cottages } from './support/cottages.js';
+
+/** The bookings only; the warnings are tested in import-warnings.test.ts. */
+const bookingsOf = (text: string) => parseGuestList(text, cottages).bookings;
 
 const sample = readFileSync(
   new URL('../../../tests/fixtures/rezlynx-guest-list.sample.csv', import.meta.url),
@@ -63,7 +67,7 @@ describe('parseGuestList — RezLynx Guest List export (docs/domain-model.md §8
       ['TEST0003/3', 15, '2026-11-13', '2026-11-15'],
     ];
 
-    expect(parseGuestList(sample)).toEqual(
+    expect(bookingsOf(sample)).toEqual(
       expected.map(([externalRef, cottageNumber, arrivalDate, departureDate]) => ({
         externalRef,
         cottageNumber,
@@ -76,7 +80,7 @@ describe('parseGuestList — RezLynx Guest List export (docs/domain-model.md §8
 
   it('strips the UTF-8 BOM, so the first column is still read as BookRef', () => {
     const bom = String.fromCharCode(0xfeff);
-    const bookings = parseGuestList(bom + csv(HEADER, row('A/1', '3', '01/12/2026', '04/12/2026')));
+    const bookings = bookingsOf(bom + csv(HEADER, row('A/1', '3', '01/12/2026', '04/12/2026')));
 
     expect(bookings.map((b) => b.externalRef)).toEqual(['A/1']);
   });
@@ -85,17 +89,17 @@ describe('parseGuestList — RezLynx Guest List export (docs/domain-model.md §8
     const line = row('A/1', '3', '01/12/2026', '04/12/2026');
     expect(line.endsWith(',')).toBe(true);
 
-    expect(parseGuestList(csv(HEADER, line))).toHaveLength(1);
+    expect(bookingsOf(csv(HEADER, line))).toHaveLength(1);
   });
 
   it('reads RoomID "1.0" as cottage 1', () => {
-    const [booking] = parseGuestList(csv(HEADER, row('A/1', '1.0', '01/12/2026', '04/12/2026')));
+    const [booking] = bookingsOf(csv(HEADER, row('A/1', '1.0', '01/12/2026', '04/12/2026')));
 
     expect(booking?.cottageNumber).toBe(1);
   });
 
   it('reads dd/MM/yyyy dates as ISO dates, day first', () => {
-    const [booking] = parseGuestList(csv(HEADER, row('A/1', '3', '02/11/2026', '12/11/2026')));
+    const [booking] = bookingsOf(csv(HEADER, row('A/1', '3', '02/11/2026', '12/11/2026')));
 
     expect(booking).toMatchObject({ arrivalDate: '2026-11-02', departureDate: '2026-11-12' });
   });
@@ -103,10 +107,8 @@ describe('parseGuestList — RezLynx Guest List export (docs/domain-model.md §8
   it('fails with a clear message naming every missing required column', () => {
     const header = HEADER.replace('Departure,', '').replace('RoomID,', '');
 
-    expect(() => parseGuestList(csv(header))).toThrow(GuestListError);
-    expect(() => parseGuestList(csv(header))).toThrow(
-      'Missing required column(s): Departure, RoomID',
-    );
+    expect(() => bookingsOf(csv(header))).toThrow(GuestListError);
+    expect(() => bookingsOf(csv(header))).toThrow('Missing required column(s): Departure, RoomID');
   });
 
   it('fails with the line number on a value it cannot read', () => {
@@ -116,18 +118,18 @@ describe('parseGuestList — RezLynx Guest List export (docs/domain-model.md §8
       row('B/1', 'x', '01/12/2026', '04/12/2026'),
     );
 
-    expect(() => parseGuestList(text)).toThrow(GuestListError);
-    expect(() => parseGuestList(text)).toThrow('line 3: RoomID "x" is not a cottage number');
+    expect(() => bookingsOf(text)).toThrow(GuestListError);
+    expect(() => bookingsOf(text)).toThrow('line 3: RoomID "x" is not a cottage number');
   });
 
   it('fails with the line number on a date that is not dd/MM/yyyy or not a calendar day', () => {
     const notDdMm = csv(HEADER, row('A/1', '3', '2026-12-01', '04/12/2026'));
     const noSuchDay = csv(HEADER, row('A/1', '3', '01/12/2026', '31/02/2027'));
 
-    expect(() => parseGuestList(notDdMm)).toThrow(
+    expect(() => bookingsOf(notDdMm)).toThrow(
       'line 2: Arrival "2026-12-01 00:00:00" is not a dd/MM/yyyy date',
     );
-    expect(() => parseGuestList(noSuchDay)).toThrow(
+    expect(() => bookingsOf(noSuchDay)).toThrow(
       'line 2: Departure "31/02/2027 00:00:00" is not a calendar day',
     );
   });
@@ -136,15 +138,15 @@ describe('parseGuestList — RezLynx Guest List export (docs/domain-model.md §8
     const bomOnly = String.fromCharCode(0xfeff) + '\n';
 
     for (const empty of ['', bomOnly]) {
-      expect(() => parseGuestList(empty)).toThrow(GuestListError);
-      expect(() => parseGuestList(empty)).toThrow(
+      expect(() => bookingsOf(empty)).toThrow(GuestListError);
+      expect(() => bookingsOf(empty)).toThrow(
         'Missing required column(s): BookRef, Arrival, Departure, RoomID',
       );
     }
   });
 
   it('reads a header with no rows as an empty export', () => {
-    expect(parseGuestList(csv(HEADER))).toEqual([]);
+    expect(bookingsOf(csv(HEADER))).toEqual([]);
   });
 
   it('fails with the line number when Departure is before or on Arrival', () => {
@@ -155,10 +157,10 @@ describe('parseGuestList — RezLynx Guest List export (docs/domain-model.md §8
       row('B/1', '4', '04/12/2026', '04/12/2026'),
     );
 
-    expect(() => parseGuestList(before)).toThrow(
+    expect(() => bookingsOf(before)).toThrow(
       'line 2: Departure 01/12/2026 is not after Arrival 04/12/2026',
     );
-    expect(() => parseGuestList(sameDay)).toThrow(
+    expect(() => bookingsOf(sameDay)).toThrow(
       'line 3: Departure 04/12/2026 is not after Arrival 04/12/2026',
     );
   });
@@ -171,8 +173,8 @@ describe('parseGuestList — RezLynx Guest List export (docs/domain-model.md §8
       row('A/1', '5', '01/12/2026', '04/12/2026'),
     );
 
-    expect(() => parseGuestList(text)).toThrow(GuestListError);
-    expect(() => parseGuestList(text)).toThrow('Duplicate BookRef(s): A/1 (lines 2, 4)');
+    expect(() => bookingsOf(text)).toThrow(GuestListError);
+    expect(() => bookingsOf(text)).toThrow('Duplicate BookRef(s): A/1 (lines 2, 4)');
   });
 
   it('accepts refs with the same base and a different suffix: one group booking, several cottages', () => {
@@ -182,16 +184,16 @@ describe('parseGuestList — RezLynx Guest List export (docs/domain-model.md §8
       row('XX000900/2', '4', '01/12/2026', '04/12/2026'),
     );
 
-    expect(parseGuestList(text).map((b) => b.externalRef)).toEqual(['XX000900/1', 'XX000900/2']);
+    expect(bookingsOf(text).map((b) => b.externalRef)).toEqual(['XX000900/1', 'XX000900/2']);
   });
 
   it('reports a malformed CSV (an unclosed quote) as a GuestListError', () => {
     const text = csv(HEADER, row('A/1', '3', '01/12/2026', '04/12/2026').replace('"A/1"', '"A/1'));
 
-    expect(() => parseGuestList(text)).toThrow(GuestListError);
+    expect(() => bookingsOf(text)).toThrow(GuestListError);
   });
 
-  it('keeps only BookRef, Arrival, Departure and RoomID; every other column is skipped while parsing', () => {
+  it('reads only BookRef, Arrival, Departure, RoomID and RoomType; every other column is skipped while parsing', () => {
     // csv-parse never builds an object field for a column mapped to false, so GuestName, rates, totals,
     // GDS/CRS refs and channel are never read into the records (§8, CLAUDE.md privacy).
     expect(guestListColumns(HEADER.split(','))).toEqual([
@@ -201,7 +203,8 @@ describe('parseGuestList — RezLynx Guest List export (docs/domain-model.md §8
       'Arrival',
       'Departure',
       'RoomID',
-      ...Array<false>(15).fill(false),
+      'RoomType', // only checked against the cottage table (§8): the bookings above have no such field
+      ...Array<false>(14).fill(false),
     ]);
   });
 
@@ -241,17 +244,17 @@ describe('parseGuestList — RezLynx Guest List export (docs/domain-model.md §8
 
     it('reads a 23-column export: CreatedDate and CreatedBy after Infants', () => {
       expect(HEADER_23.split(',')).toHaveLength(23);
-      expect(parseGuestList(exportWith(HEADER_23))).toEqual([booking]);
+      expect(bookingsOf(exportWith(HEADER_23))).toEqual([booking]);
     });
 
     it('finds its columns by name when they come in another order', () => {
       const reversed = HEADER_23.split(',').reverse().join(',');
 
-      expect(parseGuestList(exportWith(reversed))).toEqual([booking]);
+      expect(bookingsOf(exportWith(reversed))).toEqual([booking]);
     });
 
     it('needs only its four columns', () => {
-      expect(parseGuestList(exportWith('RoomID,Departure,Arrival,BookRef'))).toEqual([booking]);
+      expect(bookingsOf(exportWith('RoomID,Departure,Arrival,BookRef'))).toEqual([booking]);
     });
 
     it.each(['BookRef', 'Arrival', 'Departure', 'RoomID'])(
@@ -261,7 +264,7 @@ describe('parseGuestList — RezLynx Guest List export (docs/domain-model.md §8
           .filter((c) => c !== column)
           .join(',');
 
-        expect(() => parseGuestList(exportWith(header))).toThrow(
+        expect(() => bookingsOf(exportWith(header))).toThrow(
           new GuestListError(`Missing required column(s): ${column}`),
         );
       },
@@ -271,13 +274,13 @@ describe('parseGuestList — RezLynx Guest List export (docs/domain-model.md §8
       const columns = HEADER_23.split(',');
 
       expect(guestListColumns(columns)[columns.indexOf('CreatedBy')]).toBe(false);
-      expect(JSON.stringify(parseGuestList(exportWith(HEADER_23)))).not.toContain('STAFF1');
+      expect(JSON.stringify(bookingsOf(exportWith(HEADER_23)))).not.toContain('STAFF1');
     });
   });
 
   it('returns nothing from the private columns: no guest name, rate, total or GDS/CRS ref', () => {
     const serialised = JSON.stringify(
-      parseGuestList(csv(HEADER, row('A/1', '3', '01/12/2026', '04/12/2026'))),
+      bookingsOf(csv(HEADER, row('A/1', '3', '01/12/2026', '04/12/2026'))),
     );
 
     for (const privateValue of ['Guest X', '99.000', '199.000', 'GDS99999', 'CRS99999']) {

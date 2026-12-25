@@ -606,7 +606,8 @@ File format (as exported by RezLynx, verified on real exports):
 - Every data row ends with a **trailing comma** → one extra empty field beyond the header columns.
 - Numbers come as plain integers (`"1"`, `"15"`); booleans as `"True"` / `"False"`. Rates have two or three decimals.
 - `GDSRef`, `CRSRef1` and `Channel` are empty for direct bookings.
-- `RoomType` values: `STABLE` is stable; `PREMIUM_4` and `PREMUIM_3` (RezLynx's own typo) are premium. Others may exist.
+- `RoomType` values, verified on a real export for every schedulable cottage (2026-12-25): `STABLE` for 1–10 is stable;
+  `PREMIUM_4` for 11 and 15, and `PREMUIM_3` (RezLynx's own typo) for 12, are premium.
 
 Rules for the importer:
 
@@ -626,9 +627,10 @@ Rules for the importer:
 - The import returns its bookings together with **warnings** (something to act on) and **notes** (softer, for information).
   - Warning: a `RoomID` that is not a known cottage (e.g. 13), naming the line, the `BookRef` and the `RoomID`. The booking
     gets no task (R3); the rest of the import goes on.
-  - Warning: a known `RoomType` of another category (stable / premium) than the cottage's type. Only schedulable cottages
-    are checked.
+  - Warning: a known `RoomType` of another category (stable / premium) than the cottage's type, once per cottage and value
+    with its lines.
   - Note: an unknown `RoomType` value, once per value with its lines. It is never reported as a mismatch.
+  - `RoomType` is checked only for schedulable cottages (not for 14), in the warning and in the note.
   - Note: the export has no `RoomType` column, so the types were not checked.
   - Note: unknown columns, by name.
 - Re-importing compares bookings by `BookRef` and never touches manager overrides (R16).

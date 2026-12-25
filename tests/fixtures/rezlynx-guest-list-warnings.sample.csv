@@ -1,0 +1,8 @@
+BookRef,GuestName,FolioID,Arrival,Departure,RoomID,RoomType,Package,FirstNightRate,TotalCost,VIP,GroupedBKLines,RoomMoves,Adults,Children,Infants,CreatedDate,CreatedBy,MarketSegment,MediaSource,GDSRef,CRSRef1,Channel
+"TEST0301/1","Guest 1","1","04/12/2026 00:00:00","07/12/2026 00:00:00","12","PREMUIM_3","BAR_SC1","0.00","0.00","0","False","False","2","0","0","01/10/2026 00:00:00","STAFF1","DIRECT","WEBSITE","","","",
+"TEST0302/1","Guest 2","2","05/12/2026 00:00:00","08/12/2026 00:00:00","13","STABLE","BAR_SC1","0.00","0.00","0","False","False","2","0","0","01/10/2026 00:00:00","STAFF1","DIRECT","WEBSITE","","","",
+"TEST0303/1","Guest 3","3","05/12/2026 00:00:00","08/12/2026 00:00:00","3","PREMIUM_4","BAR_SC1","0.00","0.00","0","False","False","2","0","0","01/10/2026 00:00:00","STAFF2","DIRECT","WEBSITE","","","",
+"TEST0304/1","Guest 4","4","06/12/2026 00:00:00","09/12/2026 00:00:00","5","LODGE_2","BAR_SC1","0.00","0.00","0","False","False","2","0","0","01/10/2026 00:00:00","STAFF2","DIRECT","WEBSITE","","","",
+"TEST0305/1","Guest 5","5","06/12/2026 00:00:00","09/12/2026 00:00:00","14","STAFF_HOUSE","BAR_SC1","0.00","0.00","0","False","False","2","0","0","01/10/2026 00:00:00","STAFF1","DIRECT","WEBSITE","","","",
+"TEST0306/1","Guest 6","6","07/12/2026 00:00:00","10/12/2026 00:00:00","12","PREMUIM_3","BAR_SC1","0.00","0.00","0","False","False","2","0","0","01/10/2026 00:00:00","STAFF1","DIRECT","WEBSITE","","","",
+"TEST0307/1","Guest 7","7","10/12/2026 00:00:00","12/12/2026 00:00:00","5","LODGE_2","BAR_SC1","0.00","0.00","0","False","False","2","0","0","01/10/2026 00:00:00","STAFF2","DIRECT","WEBSITE","","","",

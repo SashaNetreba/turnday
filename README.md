@@ -61,7 +61,8 @@ packages/
       rules/           rule tests, file named by the rule IDs it covers
       unit/            helpers without a rule ID (max-flow)
       support/         fixtures: bookings, weeks, teams
-  rezlynx-csv/         RezLynx Guest List CSV → bookings; reads only BookRef, Arrival, Departure, RoomID
+  rezlynx-csv/         RezLynx Guest List CSV → bookings + import warnings; reads only BookRef, Arrival, Departure, RoomID,
+                       and RoomType for a check
   <adapter>/           planned: Prisma/PostgreSQL, RezLynx API (ADR 0005)
 tests/
   e2e/                 Playwright end-to-end tests (Chromium)

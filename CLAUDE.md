@@ -15,7 +15,8 @@ apps/api          NestJS REST API — thin: validates input, calls the domain, m
 packages/domain   pure TypeScript business logic — NO framework, NO I/O, NO Date.now()
   src/{time,tasks,staff,plan,assign}/   pipeline steps; src/index.ts is the only public entry point
   test/{rules,unit,support}/            rule tests, helper unit tests, fixtures
-packages/rezlynx-csv  RezLynx Guest List CSV → bookings (reads only BookRef, Arrival, Departure, RoomID)
+packages/rezlynx-csv  RezLynx Guest List CSV → bookings + import warnings (reads only BookRef, Arrival, Departure, RoomID, and
+                      RoomType for a check; RoomType is never stored)
 packages/<adapter> later adapters, one workspace package each: Prisma/PostgreSQL, RezLynx API
 tests/e2e         Playwright E2E (@turnday/e2e), Chromium only
 ```

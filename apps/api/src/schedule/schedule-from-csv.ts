@@ -18,7 +18,7 @@ export class UnknownCottageError extends Error {
  * is rejected: the domain would ignore it (R3), and in this slice nobody would see the warning (TURN-9).
  */
 export function scheduleFromCsv(csv: string, week: PlanningWeek): WeekSchedule {
-  const bookings = parseGuestList(csv);
+  const { bookings } = parseGuestList(csv, cottages);
 
   const known = new Set(cottages.map((c) => c.number));
   const unknown = [...new Set(bookings.map((b) => b.cottageNumber))]

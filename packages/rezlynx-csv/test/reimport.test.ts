@@ -6,6 +6,7 @@ import { compareImports, localDate } from '@turnday/domain';
 import { expect, it } from 'vitest';
 
 import { parseGuestList } from '../src/index.js';
+import { cottages } from './support/cottages.js';
 
 const importOf = (name: string) =>
   parseGuestList(
@@ -16,7 +17,8 @@ const importOf = (name: string) =>
       ),
       'utf8',
     ),
-  );
+    cottages,
+  ).bookings;
 
 it('two exports of December: departure moved, cottage changed, stay shifted, booking cancelled, booking added', () => {
   const result = compareImports({
