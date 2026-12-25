@@ -57,7 +57,8 @@ Hard rules:
 - Significant technical decisions get an ADR in `docs/adr/` (use the `/adr` skill).
 - Prefer plain functions and small types over classes in the domain.
 - No `any`. `strict: true` in every tsconfig.
-- Run repo tools with `pnpm exec <tool>` (or a `pnpm` script), never `npx`.
+- Run repo tools through `pnpm` scripts, never `npx`; `pnpm exec` asks first (ask rules in `.claude/settings.json`).
+  Not covered by the ask rules: `pnpm exec` with `-C`, `--dir` or `--recursive`. Don't use those forms either.
 - Git hooks (`lefthook.yml`) and a Claude Code Bash guard (`.claude/hooks/guard-bash.js`) enforce the gate and block
   push. Never bypass them (`--no-verify`, `commit -n`, `LEFTHOOK=0`, `core.hooksPath`, `lefthook uninstall`).
 - The guard also blocks commands that discard work (git reset, restore, checkout, switch -f, clean, stash drop/clear,

@@ -37,7 +37,7 @@ The testing principles behind them are in `docs/test-strategy.md`; this skill do
      R7a, R5h). Put the mutant in the function the test actually calls; if the rule lives in another function, the
      test does not cover it.
    - **Properties: 10/10.** Run the property alone 10 times against its mutant, e.g.
-     `for i in $(seq 10); do pnpm --filter @turnday/domain exec vitest run <file> -t "invariant <n>"; done`.
+     `for i in $(seq 10); do pnpm --filter @turnday/domain test <file> -t "invariant <n>"; done`.
      It must fail in 10/10 runs. If not, add a focused generator branch for the boundary (e.g. the last day of the
      week; check-in at 14:29 / 14:30 / 14:31) and re-check.
 6. **Check the rule text against the tests.** If a part of the rule is not exercised by any test, add the test. Only

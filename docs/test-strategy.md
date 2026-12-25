@@ -125,7 +125,7 @@ TypeScript file directly with Node's built-in type stripping. `.nvmrc` stays on 
 | Everything required before a commit | `pnpm verify` | lint + typecheck + arch + unit/property tests |
 | Lint / types | `pnpm lint`, `pnpm typecheck` | |
 | Unit + property tests | `pnpm test` | all workspace packages |
-| One domain test file | `pnpm --filter @turnday/domain exec vitest run test/rules/R5a.time-overrides.test.ts` | |
+| One domain test file | `pnpm --filter @turnday/domain test test/rules/R5a.time-overrides.test.ts` | no `--` before the file: with it, every file runs |
 | Domain coverage | `pnpm --filter @turnday/domain test:coverage` | line/branch coverage, not mutation |
 | Architecture | `pnpm arch` | |
 | Traceability matrix | `pnpm test:matrix` | runs the domain tests, writes `docs/traceability.md`; commit the result |
