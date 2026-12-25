@@ -63,6 +63,49 @@ test('the manager sees a reserve call and a shortfall in a busy week (Mon 16 Nov
   await expect(cottage7.getByRole('cell', { name: 'NO_STAFF', exact: true })).toBeVisible();
 });
 
+test('the manager sees import warnings and notes above the schedule, and the rest of the week is still planned', async ({
+  page,
+}) => {
+  await showSchedule(page, '2026-12-07', fixture('rezlynx-guest-list-warnings.sample.csv'));
+
+  await expect(
+    page.getByRole('list', { name: 'Import warnings' }).getByRole('listitem'),
+  ).toHaveText([
+    'line 3: TEST0302/1 is in RoomID 13, which is not in the cottage table, so it gets no cleaning task',
+    'Cottage 3 is stable, but its RoomType "PREMIUM_4" is premium (line 4)',
+  ]);
+  await expect(page.getByRole('list', { name: 'Import notes' }).getByRole('listitem')).toHaveText([
+    'Unknown RoomType "LODGE_2", not checked (lines 5, 8)',
+  ]);
+
+  // Warnings, then notes, then the schedule, from top to bottom.
+  const assignments = page.getByRole('table', { name: 'Assignments' });
+  const tops = await Promise.all(
+    [
+      page.getByRole('list', { name: 'Import warnings' }),
+      page.getByRole('list', { name: 'Import notes' }),
+      assignments,
+    ].map(async (part) => (await part.boundingBox())?.y ?? NaN),
+  );
+  expect(tops).toEqual([...tops].sort((a, b) => a - b));
+
+  // Mon 7: cottage 12 has a same-day arrival, so it is cleaned that day. 13 is in the warning, not in the table.
+  const monday12 = assignments
+    .getByRole('row')
+    .filter({ has: page.getByRole('cell', { name: 'Mon 7 Dec', exact: true }) })
+    .filter({ has: page.getByRole('cell', { name: '12', exact: true }) });
+  await expect(monday12).toHaveCount(1);
+  await expect(assignments.getByRole('cell', { name: '13', exact: true })).toHaveCount(0);
+});
+
+test('an ordinary export shows no warnings and no notes', async ({ page }) => {
+  await showSchedule(page, '2026-11-09');
+
+  await expect(page.getByRole('table', { name: 'Assignments' })).toBeVisible();
+  await expect(page.getByRole('list')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: /^Import/ })).toHaveCount(0);
+});
+
 test('submitting without a file is blocked in the browser: nothing is sent to the API', async ({
   page,
 }) => {

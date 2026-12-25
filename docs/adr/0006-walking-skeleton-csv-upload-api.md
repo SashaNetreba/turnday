@@ -1,7 +1,8 @@
 # 6. Walking skeleton: CSV upload API without a database
 
 Date: 2026-12-01
-Status: Accepted
+Status: Accepted. Since TURN-9 an unknown RoomID is an import warning, not a 400 (domain-model §8), and the importer also
+reads RoomType, only to check it; the rest still holds.
 
 ## Context
 Only `packages/domain` exists, so the API and E2E test levels (ADR 0002) have nothing to test, and the risks of

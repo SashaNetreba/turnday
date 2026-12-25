@@ -11,6 +11,10 @@ Built:
 
 - Upload a RezLynx Guest List CSV export on a web page, pick a week (Monday), and see the schedule as a table:
   date, cottage, housekeeper(s), flags, plus shortfalls. Staff and cottages come from a fixed seed for now (ADR 0006).
+- Shows import warnings above the schedule: a booking in an unknown cottage, or a room type that doesn't match the cottage
+  table. Softer notes cover unknown room types and columns.
+- Compares two imports by BookRef: unchanged, changed (dates, cottage), added, cancelled. Built and tested in the domain
+  (R16); the app uses it once imports are stored.
 - Turns a week of bookings into cleaning tasks with time windows (checkout → next check-in, manager overrides).
 - Plans each day by headcount: a clean that still fits before the next arrival waits for a later day when the team
   is short, or over the weekend; reserves are called only for cleans that cannot wait; what still fails is reported.
@@ -18,7 +22,7 @@ Built:
 
 Planned:
 
-- Import warnings and re-import by BookRef, a database (bookings, staff, availability), manager overrides in the UI.
+- A database (bookings, staff, availability), re-import by BookRef in the app, manager overrides in the UI.
 - Housekeepers start/stop work from their phone; managers see planned vs actual time.
 
 ## Getting started

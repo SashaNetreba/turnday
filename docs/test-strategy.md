@@ -26,7 +26,8 @@ The `api` and `e2e` CI jobs run `pnpm test:api` and `pnpm test:e2e`; pre-push ru
 The `gitleaks` CI job runs the self-test and scans the history and the files.
 
 API and E2E test titles carry no rule IDs: the matrix reads only the domain test report, so an ID there would credit
-nothing. The API-only policies (Monday week start, unknown RoomID → 400) are covered there, not in the matrix (ADR 0006).
+nothing. The API-only policy (Monday week start, ADR 0006) and the import warnings (domain-model §8) are covered there and
+in the importer's tests, not in the matrix.
 
 ## Secrets and guest data
 
