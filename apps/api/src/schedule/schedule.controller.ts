@@ -8,10 +8,10 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { localDate, type PlanningWeek, type WeekSchedule } from '@turnday/domain';
+import { localDate, type PlanningWeek } from '@turnday/domain';
 import { GuestListError } from '@turnday/rezlynx-csv';
 
-import { scheduleFromCsv, UnknownCottageError } from './schedule-from-csv.js';
+import { scheduleFromCsv, type ScheduleResponse } from './schedule-from-csv.js';
 
 /** The part of an uploaded file this endpoint reads. */
 interface UploadedCsv {
@@ -30,7 +30,7 @@ export class ScheduleController {
   schedule(
     @UploadedFile() file: UploadedCsv | undefined,
     @Body('weekStart') weekStart: unknown,
-  ): WeekSchedule {
+  ): ScheduleResponse {
     if (file === undefined) {
       throw new BadRequestException('Attach the RezLynx Guest List CSV as "file"');
     }
@@ -38,9 +38,7 @@ export class ScheduleController {
     try {
       return scheduleFromCsv(file.buffer.toString('utf8'), week);
     } catch (error) {
-      if (error instanceof GuestListError || error instanceof UnknownCottageError) {
-        throw new BadRequestException(error.message);
-      }
+      if (error instanceof GuestListError) throw new BadRequestException(error.message);
       throw error;
     }
   }

@@ -11,6 +11,10 @@ Built:
 
 - Upload a RezLynx Guest List CSV export on a web page, pick a week (Monday), and see the schedule as a table:
   date, cottage, housekeeper(s), flags, plus shortfalls. Staff and cottages come from a fixed seed for now (ADR 0006).
+- Shows import warnings above the schedule: a booking in an unknown cottage, or a room type that doesn't match the cottage
+  table. Softer notes cover unknown room types and columns.
+- Compares two imports by BookRef: unchanged, changed (dates, cottage), added, cancelled. Built and tested in the domain
+  (R16); the app uses it once imports are stored.
 - Turns a week of bookings into cleaning tasks with time windows (checkout → next check-in, manager overrides).
 - Plans each day by headcount: a clean that still fits before the next arrival waits for a later day when the team
   is short, or over the weekend; reserves are called only for cleans that cannot wait; what still fails is reported.
@@ -18,7 +22,7 @@ Built:
 
 Planned:
 
-- Import warnings and re-import by BookRef, a database (bookings, staff, availability), manager overrides in the UI.
+- A database (bookings, staff, availability), re-import by BookRef in the app, manager overrides in the UI.
 - Housekeepers start/stop work from their phone; managers see planned vs actual time.
 
 ## Getting started
@@ -61,7 +65,8 @@ packages/
       rules/           rule tests, file named by the rule IDs it covers
       unit/            helpers without a rule ID (max-flow)
       support/         fixtures: bookings, weeks, teams
-  rezlynx-csv/         RezLynx Guest List CSV → bookings; reads only BookRef, Arrival, Departure, RoomID
+  rezlynx-csv/         RezLynx Guest List CSV → bookings + import warnings; reads only BookRef, Arrival, Departure, RoomID,
+                       and RoomType for a check
   <adapter>/           planned: Prisma/PostgreSQL, RezLynx API (ADR 0005)
 tests/
   e2e/                 Playwright end-to-end tests (Chromium)
@@ -86,6 +91,7 @@ Domain folders depend one way: `time ← tasks, staff ← plan ← assign` (a st
   - [0004 — Plan days by headcount before assigning people](docs/adr/0004-plan-days-before-assigning-people.md)
   - [0005 — Domain folders by pipeline step, tests outside src, adapters as packages](docs/adr/0005-domain-folder-layout.md)
   - [0006 — Walking skeleton: CSV upload API without a database](docs/adr/0006-walking-skeleton-csv-upload-api.md)
+  - [0007 — BookRef identifies a booking across imports](docs/adr/0007-bookref-identifies-a-booking.md)
 
 ## How this was built
 

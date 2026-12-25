@@ -65,6 +65,11 @@ header_semicolon="\"$first\";\"GuestName\";\"FolioID\";\"Arrival\";\"Departure\"
 date='14/11/2026 00:00:00'
 row="\"XX000900/1\",\"$name\",\"1\",\"$date\",\"$date\",\"1\","
 row_plain="XX000900/1;$name;1;$date;$date;1"
+# The set and order of columns are not fixed (docs/domain-model.md §8).
+header_23="$first,GuestName,FolioID,Arrival,Departure,RoomID,RoomType,Infants,CreatedDate,CreatedBy,Channel"
+header_apart="FolioID,$first,Arrival,Departure,GuestName,RoomID"
+header_name_first="\"FolioID\";\"GuestName\";\"Arrival\";\"$first\";\"RoomID\""
+row_23="\"XX000900/1\",\"$name\",\"1\",\"$date\",\"$date\",\"12\",\"PREMUIM_3\",\"0\",\"$date\",\"STAFF1\",\"\","
 sample_row="\"TEST0001/1\",\"Guest 1\",\"1\",\"$date\",\"$date\",\"1\","
 prefix='ghp_'
 token="${prefix}k3Vq9TzR1mXw7LbN5cYd2HsJ8fGpA4uE6oQi"
@@ -75,6 +80,10 @@ R=rezlynx-guest-list-row
 check 42 $H report.csv "$bom$header"$'\n'"$row" 'header rule: export with BOM and an invented guest'
 check 42 $H report.csv "$header" 'header rule: header without BOM or rows'
 check 42 $H report.txt "$header_semicolon" 'header rule: quoted, semicolon-separated header'
+check 42 $H report.csv "$bom$header_23" 'header rule: longer header with CreatedDate and CreatedBy'
+check 42 $H report.csv "$bom$header_apart" 'header rule: other columns before and between the two names'
+check 42 $H report.txt "$header_name_first" 'header rule: GuestName before BookRef'
+check 42 $R notes.md "$row_23" 'row rule: a row of the longer export'
 check 42 $R notes.md "Example: $row" 'row rule: a guest row pasted into a text file, no header'
 check 42 $R notes.txt "$row_plain" 'row rule: unquoted, semicolon-separated row'
 check 42 $H docs/report.sample.csv "$bom$header" 'header rule: *.sample.csv outside tests/fixtures is not exempt'

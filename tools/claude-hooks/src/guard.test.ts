@@ -9,7 +9,7 @@ import { checkBashCommand, PROTECTED_DIRS, PROTECTED_FILES } from './guard.ts';
 describe('.claude/settings.json — Edit rules match what the guard protects from Bash', () => {
   const settingsPath = fileURLToPath(new URL('../../../.claude/settings.json', import.meta.url));
   const { permissions } = JSON.parse(readFileSync(settingsPath, 'utf8')) as {
-    permissions: { ask: string[]; deny: string[] };
+    permissions: { allow: string[]; ask: string[]; deny: string[] };
   };
 
   it('asks before an Edit/Write of every protected path', () => {
@@ -23,6 +23,28 @@ describe('.claude/settings.json — Edit rules match what the guard protects fro
 
   it('denies an Edit/Write inside .git', () => {
     expect(permissions.deny).toContain('Edit(/.git/**)');
+  });
+
+  it('asks before pnpm exec: a pnpm script is the usual way (CLAUDE.md)', () => {
+    expect(permissions.ask).toContain('Bash(pnpm exec *)');
+  });
+
+  it('asks before pnpm exec in one package (--filter)', () => {
+    expect(permissions.ask).toContain('Bash(pnpm --filter * exec *)');
+  });
+
+  it('asks before pnpm exec in one package, short form (-F)', () => {
+    expect(permissions.ask).toContain('Bash(pnpm -F * exec *)');
+  });
+
+  it('asks before pnpm exec in every package (-r)', () => {
+    expect(permissions.ask).toContain('Bash(pnpm -r exec *)');
+  });
+
+  it('has no allow rule for pnpm exec', () => {
+    // `pnpm exec vitest *` and `pnpm exec playwright *` were allowed once. Claude Code checks ask before allow, however
+    // specific the allow rule is, so next to the ask rules above they did nothing and only looked like an exception.
+    expect(permissions.allow.filter((rule) => /\bexec\b/.test(rule))).toEqual([]);
   });
 });
 

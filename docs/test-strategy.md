@@ -26,7 +26,8 @@ The `api` and `e2e` CI jobs run `pnpm test:api` and `pnpm test:e2e`; pre-push ru
 The `gitleaks` CI job runs the self-test and scans the history and the files.
 
 API and E2E test titles carry no rule IDs: the matrix reads only the domain test report, so an ID there would credit
-nothing. The API-only policies (Monday week start, unknown RoomID → 400) are covered there, not in the matrix (ADR 0006).
+nothing. The API-only policy (Monday week start, ADR 0006) and the import warnings (domain-model §8) are covered there and
+in the importer's tests, not in the matrix.
 
 ## Secrets and guest data
 
@@ -36,11 +37,13 @@ nothing. The API-only policies (Monday week start, unknown RoomID → 400) are c
 - **The self-test** (`tools/gitleaks/self-test.sh`, first in the CI job) builds bad samples with an invented guest at run time
   and expects each rule to catch them. If a rule stops matching, CI goes red. No bad sample is stored in the repo.
 - **The fixture test** covers what gitleaks doesn't: `tests/fixtures/*.sample.csv` is exempt from the two guest list rules, so
-  the test checks every guest name against a fixed list of invented ones, and that booking refs, rates and GDS/CRS refs are
-  invented too. It also rejects document and spreadsheet files anywhere else. It reads the staged version of each file and
+  the test checks every guest name and staff login (`CreatedBy`) against a fixed list of invented ones, and that booking
+  refs, rates and GDS/CRS refs are invented too. A fixture must have one of the two known headers (21 or 23 columns,
+  domain-model §8); with any other header it fails. It also rejects document and spreadsheet files anywhere else. It reads the staged version of each file and
   reports file, line and column, never the value, because CI logs are public.
-- **Not detected, so review must catch it:** a guest name typed into code or text, a screenshot that shows real guests, and a
-  binary export renamed to another extension.
+- **Not detected, so review must catch it:** a guest name typed into code or text, a screenshot that shows real guests, a
+  binary export renamed to another extension, and rows pasted without their header from an export whose columns come in
+  another order (the row rule expects BookRef, guest name, folio, arrival, departure; a whole file is caught by its header).
 
 ## Reports
 
@@ -122,7 +125,7 @@ TypeScript file directly with Node's built-in type stripping. `.nvmrc` stays on 
 | Everything required before a commit | `pnpm verify` | lint + typecheck + arch + unit/property tests |
 | Lint / types | `pnpm lint`, `pnpm typecheck` | |
 | Unit + property tests | `pnpm test` | all workspace packages |
-| One domain test file | `pnpm --filter @turnday/domain exec vitest run test/rules/R5a.time-overrides.test.ts` | |
+| One domain test file | `pnpm --filter @turnday/domain test test/rules/R5a.time-overrides.test.ts` | no `--` before the file: with it, every file runs |
 | Domain coverage | `pnpm --filter @turnday/domain test:coverage` | line/branch coverage, not mutation |
 | Architecture | `pnpm arch` | |
 | Traceability matrix | `pnpm test:matrix` | runs the domain tests, writes `docs/traceability.md`; commit the result |

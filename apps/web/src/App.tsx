@@ -1,9 +1,17 @@
 import type { Assignment, CleaningTask, Shortfall, WeekSchedule } from '@turnday/domain';
 import { useState, type SubmitEvent } from 'react';
 
+/** What `POST /api/schedule` returns: the schedule and what the manager should know about the import. */
+type ScheduleResponse = WeekSchedule & { readonly importWarnings: readonly ImportWarning[] };
+/** The part of an import warning this page shows. */
+interface ImportWarning {
+  readonly level: 'WARNING' | 'NOTE';
+  readonly message: string;
+}
+
 /** One page (ADR 0006): upload the RezLynx export, pick the week, see the schedule. No domain logic here (ADR 0001). */
 export function App() {
-  const [schedule, setSchedule] = useState<WeekSchedule>();
+  const [schedule, setSchedule] = useState<ScheduleResponse>();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
 
@@ -16,7 +24,7 @@ export function App() {
     try {
       const res = await fetch('/api/schedule', { method: 'POST', body: form });
       const body: unknown = await res.json();
-      if (res.ok) setSchedule(body as WeekSchedule);
+      if (res.ok) setSchedule(body as ScheduleResponse);
       else setError((body as { message: string }).message);
     } finally {
       setBusy(false);
@@ -38,8 +46,38 @@ export function App() {
         </button>
       </form>
       {error !== undefined && <p role="alert">{error}</p>}
-      {schedule !== undefined && <Schedule schedule={schedule} />}
+      {schedule !== undefined && (
+        <>
+          <Messages title="Import warnings" level="WARNING" from={schedule.importWarnings} />
+          <Messages title="Import notes" level="NOTE" from={schedule.importWarnings} />
+          <Schedule schedule={schedule} />
+        </>
+      )}
     </main>
+  );
+}
+
+/** The import messages of one level; nothing at all when there are none. */
+function Messages({
+  title,
+  level,
+  from,
+}: {
+  title: string;
+  level: ImportWarning['level'];
+  from: readonly ImportWarning[];
+}) {
+  const messages = from.filter((w) => w.level === level).map((w) => w.message);
+  if (messages.length === 0) return null;
+  return (
+    <section>
+      <h2>{title}</h2>
+      <ul aria-label={title}>
+        {messages.map((message) => (
+          <li key={message}>{message}</li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

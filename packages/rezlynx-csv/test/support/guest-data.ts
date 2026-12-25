@@ -5,10 +5,20 @@ export const FIXTURE_PATH = '^tests/fixtures/[^/]+\\.sample\\.csv$';
 
 export const isFixture = (path: string): boolean => new RegExp(FIXTURE_PATH).test(path);
 
-const COLUMNS = [
+const UP_TO_INFANTS = [
   ...['BookRef', 'GuestName', 'FolioID', 'Arrival', 'Departure', 'RoomID', 'RoomType', 'Package'],
   ...['FirstNightRate', 'TotalCost', 'VIP', 'GroupedBKLines', 'RoomMoves', 'Adults', 'Children'],
-  ...['Infants', 'MarketSegment', 'MediaSource', 'GDSRef', 'CRSRef1', 'Channel'],
+  'Infants',
+];
+const AFTER_INFANTS = ['MarketSegment', 'MediaSource', 'GDSRef', 'CRSRef1', 'Channel'];
+
+/**
+ * The two headers seen in real exports (docs/domain-model.md §8). A fixture must have exactly one of them: in any
+ * other header a personal column could go unnoticed.
+ */
+const HEADERS: readonly (readonly string[])[] = [
+  [...UP_TO_INFANTS, ...AFTER_INFANTS],
+  [...UP_TO_INFANTS, 'CreatedDate', 'CreatedBy', ...AFTER_INFANTS],
 ];
 
 /** A fixed list, not a pattern: a new invented guest is added here on purpose. */
@@ -22,14 +32,21 @@ const INVENTED_GUESTS = [
   'Guest 7',
 ];
 
-/** The private columns (CLAUDE.md) and the booking refs: only values that no real export contains. */
+/** CreatedBy holds staff logins. A fixed list, like the guests. */
+const INVENTED_LOGINS = ['STAFF1', 'STAFF2'];
+
+/**
+ * The private columns (CLAUDE.md) and the booking refs: only invented values, a zero rate, or the empty GDS/CRS ref of
+ * a direct booking.
+ */
 const ANONYMISED: Readonly<Record<string, (value: string) => boolean>> = {
   GuestName: (value) => INVENTED_GUESTS.includes(value),
+  CreatedBy: (value) => INVENTED_LOGINS.includes(value),
   BookRef: (value) => /^(TEST|BUSY)\d{4}\/\d+$/.test(value),
-  FirstNightRate: (value) => value === '0.000',
-  TotalCost: (value) => value === '0.000',
-  GDSRef: (value) => /^GDS\d{5}$/.test(value),
-  CRSRef1: (value) => /^CRS\d{5}$/.test(value),
+  FirstNightRate: (value) => /^0\.000?$/.test(value),
+  TotalCost: (value) => /^0\.000?$/.test(value),
+  GDSRef: (value) => /^(GDS\d{5})?$/.test(value),
+  CRSRef1: (value) => /^(CRS\d{5})?$/.test(value),
 };
 
 /** Problems in one fixture. Never contains a value from the file: the output ends up in public CI logs. */
@@ -50,17 +67,18 @@ export function fixtureProblems(path: string, text: string): string[] {
     return [`${path}: malformed CSV`];
   }
 
-  if (rows[0]?.join() !== COLUMNS.join()) {
+  const columns = HEADERS.find((header) => header.join() === rows[0]?.join());
+  if (columns === undefined) {
     return [`${path} line 1: not the RezLynx Guest List header`];
   }
 
   return rows.slice(1).flatMap((values, index) => {
     const at = `${path} line ${String(lineOfRow[index + 1])}`;
-    const notAnonymised = COLUMNS.filter(
-      (column, position) => ANONYMISED[column]?.(values[position] ?? '') === false,
-    ).map((column) => `${at}: ${column} is not an anonymised value`);
+    const notAnonymised = columns
+      .filter((column, position) => ANONYMISED[column]?.(values[position] ?? '') === false)
+      .map((column) => `${at}: ${column} is not an anonymised value`);
     // RezLynx ends every row with a comma: one empty value after the last column.
-    const extra = values.slice(COLUMNS.length).some((value) => value !== '');
+    const extra = values.slice(columns.length).some((value) => value !== '');
     return extra
       ? [...notAnonymised, `${at}: unexpected value after the last column`]
       : notAnonymised;

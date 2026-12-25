@@ -2,6 +2,13 @@
 export type { Availability } from './staff/availability.js';
 export type { Booking, BookingStatus } from './tasks/booking.js';
 export type { CleaningTask } from './tasks/cleaning-task.js';
+export {
+  compareImports,
+  type ChangedBooking,
+  type CompareImportsInput,
+  type ImportComparison,
+  type ImportPeriod,
+} from './tasks/compare-imports.js';
 export type { Cottage, CottageType } from './tasks/cottage.js';
 export { deriveCleaningTasks } from './tasks/derive-cleaning-tasks.js';
 export { deriveHeadcount, type DeriveHeadcountInput } from './plan/derive-headcount.js';

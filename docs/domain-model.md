@@ -1,6 +1,8 @@
 # Domain Model — Housekeeping Scheduler
 
-> Status: **v0.8 — implemented** (R1–R12 except R8) · Owner: Oleksandra Netreba
+> Status: **v0.9 — implemented** (R1–R12 except R8, and R16) · Owner: Oleksandra Netreba
+> v0.9 (TURN-9): new R16 — two imports are compared by `BookRef` (ADR 0007); §8 — import warnings, varying columns,
+> `RoomType` values, `CreatedBy` is personal data.
 > v0.8 (TURN-40): invariant 15 includes `deadline`; invariant 16 covers carried-over tasks (R5g); R9a — the day's
 > reserve calls, from day planning and the fallback, in R5d order; new invariant 27 (R5d after assignment);
 > `DEADLINE_PASSED` shortfalls ordered by deadline, cottage, departure date (R5g, invariant 7).
@@ -449,6 +451,30 @@ TimeEntry                     # R13–R15, not built yet
 - **R14. One open time entry.** Only one open time entry per housekeeper at a time.
 - **R15. UTC storage.** Times are stored in UTC and displayed in Europe/London — durations must be correct across BST ↔ GMT changes.
 
+### Booking import
+- **R16. Re-import by booking ref.** A new import is compared with the previous one by the full `externalRef` (RezLynx
+  `BookRef`, suffix included: `/1` and `/2` are different bookings). It identifies the booking across imports (ADR 0007).
+  Every booking that is not `CANCELLED` in at least one of the imports lands in exactly one list:
+  - **unchanged** — in both, with the same arrival, departure and cottage;
+  - **changed** — in both, with other dates (arrival, departure or both), another cottage, or both; each kind of change is
+    marked separately, and the booking is given as it was and as it is now;
+  - **added** — only in the new import;
+  - **cancelled** — only in the previous import, and its whole stay is inside the **period** both imports cover
+    (`arrivalDate >= from` and `departureDate <= to`, both days included);
+  - **not covered** — only in the previous import, and its stay is not fully inside the period: the new import may leave it
+    out for that reason alone, so it is not reported as cancelled.
+  - The period is an input: the export does not state its range.
+  - A booking with status `CANCELLED` counts as absent, in either import (as in R1). Status and check-out / check-in times
+    are not compared: the export has none.
+  - The same ref twice in one import, or a period that ends before it starts, makes the input **invalid**.
+  - Each list is ordered by `externalRef` (plain string order), whatever the input order.
+  - **Overrides are not touched.** The comparison neither takes nor returns them. They stay with their `bookingRef`, so they
+    still act after a date change or a cottage move (R5a). A stay moved outside the new import's dates looks cancelled if
+    its previous dates were inside the period, so a re-import never deletes an override, not even for a cancelled booking.
+  Example (period 1–31 Dec 2026): the previous import has A/1 (cottage 3, 4–7 Dec), B/1 (cottage 5, 10–12 Dec) and C/1
+  (cottage 6, 28 Nov – 2 Dec). The new one has A/1 in cottage 4, 4–8 Dec, and D/1 → A/1 changed (dates and cottage), B/1
+  cancelled, C/1 not covered, D/1 added.
+
 ---
 
 ## 5. Roles
@@ -478,7 +504,8 @@ For any randomly generated week of bookings and availability, the generated sche
 9. A task is deferred only if, on every day from its `departureDate` up to the day before its `plannedDate`, either
    no **regular** housekeeper was left for it (R5d) or it was a weekend day the task could wait through (R5f). A task with a
    same-day arrival is never deferred.
-10. Re-importing the same CSV never removes manager overrides (time overrides, crew overrides).
+10. Re-importing the same CSV never removes manager overrides (time overrides, crew overrides). R16 covers the comparison
+    only; that stored overrides are still there afterwards can be tested once they are stored (TURN-10; crew: TURN-44).
 11. At most one `DEPARTURE` task per cottage per day.
 12. Every task's `earliestStart` falls on its `departureDate`.
 13. A task without a deadline is never tight. With default check-in/out times and no overrides, `deadline >= earliestStart`
@@ -567,38 +594,55 @@ Sample (anonymised): `tests/fixtures/rezlynx-guest-list.sample.csv`.
 | `Arrival` | `arrivalDate` | `dd/MM/yyyy HH:mm:ss`, time is always `00:00:00` → date only |
 | `Departure` | `departureDate` | same format |
 | `RoomID` | `cottageNumber` | may come as `1` or `1.0` → integer |
-| `RoomType` | — | validation only (`STABLE`, `PREMIUM_4`); the cottage table is the source of truth |
+| `RoomType` | — | validation only, never stored; the cottage table is the source of truth |
 | all others | — | **ignored** |
 
-File format (as exported by RezLynx, verified on a real export):
+File format (as exported by RezLynx, verified on real exports):
 
 - Encoding **UTF-8 with BOM**, line endings **LF**.
 - Header row unquoted; every data value is wrapped in double quotes.
-- Every data row ends with a **trailing comma** → one extra empty field beyond the 21 header columns.
-- Numbers come as plain integers (`"1"`, `"15"`); booleans as `"True"` / `"False"`.
+- **The set and order of columns are not fixed.** Exports with 21 and with 23 columns have been seen; the longer one has
+  `CreatedDate` and `CreatedBy` after `Infants`. Columns are found by header name, never by position.
+- Every data row ends with a **trailing comma** → one extra empty field beyond the header columns.
+- Numbers come as plain integers (`"1"`, `"15"`); booleans as `"True"` / `"False"`. Rates have two or three decimals.
+- `GDSRef`, `CRSRef1` and `Channel` are empty for direct bookings.
+- `RoomType` values, verified on a real export for every schedulable cottage (2026-12-25): `STABLE` for 1–10 is stable;
+  `PREMIUM_4` for 11 and 15, and `PREMUIM_3` (RezLynx's own typo) for 12, are premium.
 
 Rules for the importer:
 
 - Strip the BOM before reading the header, otherwise the first column is read as `﻿BookRef`.
 - Tolerate the trailing empty field.
 
-- Unknown columns are ignored; missing required columns fail the import with a clear message. An empty file has no
-  header, so all four required columns are missing; a header with no rows is a valid, empty export.
+- Only `BookRef`, `Arrival`, `Departure` and `RoomID` are required: if one is missing, the import fails with a message
+  naming it. Every other column is ignored. A column that is not among the 23 known ones is named in a note; its values
+  are not read. An empty file has no header, so all four required columns are missing; a header with no rows is a valid,
+  empty export.
 - A row whose `Departure` is not after its `Arrival` fails the import, naming the line. (The domain would ignore such a
   booking, R1; the importer rejects it so it is never dropped unseen.)
 - The same `BookRef` twice in one file fails the import, naming the ref and its lines. Refs with the same base and a
   different suffix (`XX000900/1`, `/2`) are different lines of one group booking, not duplicates.
-- `GuestName`, rates, totals, GDS/CRS refs and channel data are **never read or stored** (GDPR, not needed).
-- A `RoomID` that is not a known cottage (e.g. 13) is reported as an import warning, not silently dropped.
-- A mismatch between `RoomType` and the cottage's configured type is reported as a warning.
-- Re-importing an overlapping date range updates bookings by `BookRef` and never touches manager overrides.
-- The report has no status column: a booking missing from a newer import of the same range is treated as cancelled. *(to confirm)*
+- `GuestName` and `CreatedBy` (staff logins) are personal data. They, `CreatedDate`, rates, totals, GDS/CRS refs and channel
+  data are **never read or stored** (GDPR, not needed).
+- The import returns its bookings together with **warnings** (something to act on) and **notes** (softer, for information).
+  - Warning: a `RoomID` that is not a known cottage (e.g. 13), naming the line, the `BookRef` and the `RoomID`. The booking
+    gets no task (R3); the rest of the import goes on.
+  - Warning: a known `RoomType` of another category (stable / premium) than the cottage's type, once per cottage and value
+    with its lines.
+  - Note: an unknown `RoomType` value, once per value with its lines. It is never reported as a mismatch.
+  - `RoomType` is checked only for schedulable cottages (not for 14), in the warning and in the note.
+  - Note: the export has no `RoomType` column, so the types were not checked.
+  - Note: unknown columns, by name.
+- Re-importing compares bookings by `BookRef` and never touches manager overrides (R16).
+- The report has no status column: a cancelled booking is missing from the next export (verified, ADR 0007). R16 decides
+  when a missing booking counts as cancelled.
 - **Export range (R5):** the export must cover at least the planning week plus the following days up to the next arrivals.
   If it ends too early, tasks silently get no deadline and are never flagged tight.
 
 Backlog:
 
-- [ ] Importer must **warn** when the export's date range ends before planning-week end + 7 days (R5 input coverage).
+- [ ] Importer must **warn** when the export's date range ends before planning-week end + 7 days (R5 input coverage) —
+      TURN-16, after the MVP. Judged by the latest arrival alone, it would also fire in every quiet week.
 - [ ] Adapter/API **reports orphan overrides** (R5a): an override whose booking is unknown, cancelled or produces no task
       — e.g. after a re-import changed or removed the booking — is shown to the manager instead of being ignored silently.
 - [ ] API **warns** when a `LATE_CHECKOUT` is earlier than the booking/default checkout, or an `EARLY_CHECKIN` is later

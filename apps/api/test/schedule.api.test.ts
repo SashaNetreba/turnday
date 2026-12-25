@@ -6,16 +6,20 @@ import type { Server } from 'node:http';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { WeekSchedule } from '@turnday/domain';
+import type { ImportWarning } from '@turnday/rezlynx-csv';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/configure-app.js';
 
-const sample = readFileSync(
-  new URL('../../../tests/fixtures/rezlynx-guest-list.sample.csv', import.meta.url),
-  'utf8',
-);
+const fixture = (name: string): string =>
+  readFileSync(new URL(`../../../tests/fixtures/${name}.sample.csv`, import.meta.url), 'utf8');
+const sample = fixture('rezlynx-guest-list');
+const warningsSample = fixture('rezlynx-guest-list-warnings');
+
+/** What the page receives. */
+type ScheduleResponse = WeekSchedule & { readonly importWarnings: readonly ImportWarning[] };
 
 let app: INestApplication<Server>;
 
@@ -50,7 +54,8 @@ describe('POST /api/schedule — CSV upload + week start → schedule (ADR 0006)
     const res = await schedule(sample, '2026-11-09');
 
     expect(res.status).toBe(200);
-    const body = res.body as WeekSchedule;
+    const body = res.body as ScheduleResponse;
+    expect(body.importWarnings).toEqual([]);
     // Fri 13: cottage 5 has a same-day arrival, so it cannot wait (R5c); one regular place, everyone on 0 shifts → H0 by
     // lowest id (R11). Sun 15: the 9 departures can all wait until Monday (R5f) and Sunday is the week's last day, so
     // they are carried over to Mon 16 (R5g), not shortfall.
@@ -68,13 +73,55 @@ describe('POST /api/schedule — CSV upload + week start → schedule (ADR 0006)
     expect(body.shortfall).toEqual([]);
   });
 
-  it('rejects a RoomID that is not in the cottage table with a 400 naming it', async () => {
+  it('warns about a RoomID that is not in the cottage table and schedules the rest', async () => {
+    // TEST0003/3 (line 13) moved from cottage 15 to 13: a warning, not a 400 (domain-model §8). The other tasks are those
+    // of the first test, without 15.
     const withCottage13 = sample.replace('"15","PREMIUM_4"', '"13","PREMIUM_4"');
 
     const res = await schedule(withCottage13, '2026-11-09');
 
-    expect(res.status).toBe(400);
-    expect(messageOf(res)).toBe('RoomID(s) not in the cottage table: 13');
+    expect(res.status).toBe(200);
+    const body = res.body as ScheduleResponse;
+    expect(body.importWarnings).toEqual([
+      {
+        level: 'WARNING',
+        code: 'UNKNOWN_COTTAGE',
+        message:
+          'line 13: TEST0003/3 is in RoomID 13, which is not in the cottage table, so it gets no cleaning task',
+      },
+    ]);
+    expect(body.assignments.map((a) => a.task.cottageNumber)).toEqual([5]);
+    expect(body.carriedOver.map((t) => t.cottageNumber)).toEqual([1, 4, 5, 6, 7, 8, 9, 11]);
+    expect(body.shortfall).toEqual([]);
+  });
+
+  it('returns warnings and notes together with the schedule', async () => {
+    const res = await schedule(warningsSample, '2026-12-07');
+
+    expect(res.status).toBe(200);
+    const body = res.body as ScheduleResponse;
+    expect(body.importWarnings.map((w) => [w.level, w.code])).toEqual([
+      ['WARNING', 'UNKNOWN_COTTAGE'],
+      ['WARNING', 'ROOM_TYPE_MISMATCH'],
+      ['NOTE', 'UNKNOWN_ROOM_TYPE'],
+    ]);
+    // One departure on each of Mon–Thu, five regulars free: cleaned the same day, each by the next lowest id with no
+    // shift yet (R11). Cottage 5 out on Sat 12 can wait until Monday (R5f): carried over. 13 and 14 get no task (R3).
+    expect(
+      body.assignments.map((a) => [
+        a.task.plannedDate,
+        a.task.cottageNumber,
+        a.housekeeperIds.join(),
+      ]),
+    ).toEqual([
+      ['2026-12-07', 12, 'H0'],
+      ['2026-12-08', 3, 'H1'],
+      ['2026-12-09', 5, 'H2'],
+      ['2026-12-10', 12, 'H3'],
+    ]);
+    expect(body.carriedOver.map((t) => [t.cottageNumber, t.plannedDate])).toEqual([
+      [5, '2026-12-14'],
+    ]);
   });
 
   it('a booking in cottage 14 gets no cleaning task', async () => {

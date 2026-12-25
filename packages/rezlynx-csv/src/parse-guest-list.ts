@@ -1,10 +1,16 @@
-import { localDate, type Booking, type LocalDate } from '@turnday/domain';
+import { localDate, type Booking, type Cottage, type LocalDate } from '@turnday/domain';
 import { CsvError, parse } from 'csv-parse/sync';
 
-/** The only columns read from the export (docs/domain-model.md §8). Every other column is skipped while parsing. */
+import { importWarnings, type ImportWarning } from './import-warnings.js';
+
+/** The import fails without these columns (docs/domain-model.md §8). */
 const REQUIRED = ['BookRef', 'Arrival', 'Departure', 'RoomID'] as const;
-type Column = (typeof REQUIRED)[number];
-type GuestListRecord = Readonly<Record<Column, string>>;
+/** The only columns read. RoomType is optional and only checked, never stored. Every other one is skipped while parsing. */
+const READ = [...REQUIRED, 'RoomType'] as const;
+type Column = (typeof READ)[number];
+type GuestListRecord = Readonly<
+  Record<(typeof REQUIRED)[number], string> & Partial<Record<'RoomType', string>>
+>;
 /** A record with the file line it ends on, for error messages. */
 interface Row {
   readonly record: GuestListRecord;
@@ -16,12 +22,16 @@ export class GuestListError extends Error {
   override readonly name = 'GuestListError';
 }
 
-const isRequired = (header: string): header is Column =>
-  (REQUIRED as readonly string[]).includes(header);
+export interface GuestListImport {
+  readonly bookings: readonly Booking[];
+  readonly warnings: readonly ImportWarning[];
+}
+
+const isRead = (header: string): header is Column => (READ as readonly string[]).includes(header);
 
 /**
- * csv-parse column mapping: a required column keeps its name; every other column maps to `false`, so its values
- * never reach a record — GuestName, rates, totals, GDS/CRS refs and channel are never read (§8, CLAUDE.md privacy).
+ * csv-parse column mapping: a column we read keeps its name; every other column maps to `false`, so its values never
+ * reach a record — GuestName, CreatedBy, rates, totals, GDS/CRS refs and channel are never read (§8, CLAUDE.md privacy).
  * Exported for the privacy test.
  */
 export function guestListColumns(header: readonly string[]): (Column | false)[] {
@@ -29,24 +39,28 @@ export function guestListColumns(header: readonly string[]): (Column | false)[] 
   if (missing.length > 0) {
     throw new GuestListError(`Missing required column(s): ${missing.join(', ')}`);
   }
-  return header.map((h) => (isRequired(h) ? h : false));
+  return header.map((h) => (isRead(h) ? h : false));
 }
 
 /**
- * RezLynx Guest List CSV (UTF-8 with BOM, quoted values, a trailing comma on every row) → bookings.
- * The report has no status column, so every booking is CONFIRMED (§8). RoomType isn't read: the cottage table is
- * the source of truth, and the type check and warnings come with the full importer (TURN-9).
+ * RezLynx Guest List CSV (UTF-8 with BOM, quoted values, a trailing comma on every row) → bookings, and warnings about
+ * what doesn't match the cottage table. The report has no status column, so every booking is CONFIRMED (§8). A booking in
+ * an unknown cottage is returned too: the domain gives it no task (R3), and the warning names it.
  */
-export function parseGuestList(csv: string): Booking[] {
+export function parseGuestList(csv: string, cottages: readonly Cottage[]): GuestListImport {
   // No header line at all (csv-parse never calls `columns` then): every required column is missing (§8).
   // trim() also strips a lone BOM (U+FEFF counts as whitespace), so a BOM-only file is empty too.
   if (csv.trim() === '') guestListColumns([]);
 
+  let header: readonly string[] = [];
   let rows: Row[];
   try {
     rows = parse<Row, GuestListRecord>(csv, {
       bom: true,
-      columns: guestListColumns,
+      columns: (names: string[]) => {
+        header = names;
+        return guestListColumns(names);
+      },
       relax_column_count: true, // the trailing comma: one empty field beyond the header
       skip_empty_lines: true,
       on_record: (record, { lines }) => ({ record, line: lines }),
@@ -59,7 +73,7 @@ export function parseGuestList(csv: string): Booking[] {
 
   rejectDuplicateRefs(rows);
 
-  return rows.map(({ record, line }) => {
+  const bookings = rows.map(({ record, line }): Booking => {
     const at = (message: string): GuestListError =>
       new GuestListError(`line ${String(line)}: ${message}`);
     const arrivalDate = dateOf('Arrival', record.Arrival, at);
@@ -78,6 +92,13 @@ export function parseGuestList(csv: string): Booking[] {
       status: 'CONFIRMED',
     };
   });
+  const checkedRows = bookings.map(({ externalRef, cottageNumber }, i) => ({
+    line: rows[i]?.line ?? 0,
+    externalRef,
+    cottageNumber,
+    roomType: rows[i]?.record.RoomType ?? '',
+  }));
+  return { bookings, warnings: importWarnings(header, checkedRows, cottages) };
 }
 
 /** §8: the same BookRef twice in one file. `X/1` and `X/2` are different refs (one group booking, two cottages). */

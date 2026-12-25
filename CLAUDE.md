@@ -15,7 +15,8 @@ apps/api          NestJS REST API — thin: validates input, calls the domain, m
 packages/domain   pure TypeScript business logic — NO framework, NO I/O, NO Date.now()
   src/{time,tasks,staff,plan,assign}/   pipeline steps; src/index.ts is the only public entry point
   test/{rules,unit,support}/            rule tests, helper unit tests, fixtures
-packages/rezlynx-csv  RezLynx Guest List CSV → bookings (reads only BookRef, Arrival, Departure, RoomID)
+packages/rezlynx-csv  RezLynx Guest List CSV → bookings + import warnings (reads only BookRef, Arrival, Departure, RoomID, and
+                      RoomType for a check; RoomType is never stored)
 packages/<adapter> later adapters, one workspace package each: Prisma/PostgreSQL, RezLynx API
 tests/e2e         Playwright E2E (@turnday/e2e), Chromium only
 ```
@@ -56,7 +57,8 @@ Hard rules:
 - Significant technical decisions get an ADR in `docs/adr/` (use the `/adr` skill).
 - Prefer plain functions and small types over classes in the domain.
 - No `any`. `strict: true` in every tsconfig.
-- Run repo tools with `pnpm exec <tool>` (or a `pnpm` script), never `npx`.
+- Run repo tools through `pnpm` scripts, never `npx`; `pnpm exec` asks first (ask rules in `.claude/settings.json`).
+  Not covered by the ask rules: `pnpm exec` with `-C`, `--dir` or `--recursive`. Don't use those forms either.
 - Git hooks (`lefthook.yml`) and a Claude Code Bash guard (`.claude/hooks/guard-bash.js`) enforce the gate and block
   push. Never bypass them (`--no-verify`, `commit -n`, `LEFTHOOK=0`, `core.hooksPath`, `lefthook uninstall`).
 - The guard also blocks commands that discard work (git reset, restore, checkout, switch -f, clean, stash drop/clear,
@@ -98,7 +100,7 @@ Hard rules:
     comments (ignored) and no `.gitleaksignore`.
 - If pre-push or CI finds it, the data is already in a commit; deleting the file later doesn't remove it. Stop and tell the
   user: the history must be rewritten, and after a push it counts as published.
-- The importer must never read or store `GuestName`, rates, totals, GDS/CRS refs.
+- The importer must never read or store `GuestName`, `CreatedBy` (staff logins), rates, totals, GDS/CRS refs.
 - Seed data uses fictional housekeeper names.
 - No secrets in code; config via `.env` (git-ignored). `.env.example` will be added with the first env variable
   (`.gitignore` already has the `!.env.example` exception).
