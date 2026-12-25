@@ -86,6 +86,7 @@ Domain folders depend one way: `time ← tasks, staff ← plan ← assign` (a st
   - [0004 — Plan days by headcount before assigning people](docs/adr/0004-plan-days-before-assigning-people.md)
   - [0005 — Domain folders by pipeline step, tests outside src, adapters as packages](docs/adr/0005-domain-folder-layout.md)
   - [0006 — Walking skeleton: CSV upload API without a database](docs/adr/0006-walking-skeleton-csv-upload-api.md)
+  - [0007 — BookRef identifies a booking across imports](docs/adr/0007-bookref-identifies-a-booking.md)
 
 ## How this was built
 

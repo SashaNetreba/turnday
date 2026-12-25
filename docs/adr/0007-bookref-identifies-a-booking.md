@@ -1,0 +1,46 @@
+# 7. BookRef identifies a booking across imports
+
+Date: 2026-12-25
+Status: Accepted
+
+## Context
+The manager imports the RezLynx Guest List again whenever bookings change. The app must tell a changed booking from a
+new one, or manager overrides (R5a), which are stored per booking, would be lost or land on the wrong stay. The export
+has no change log, no status column and no statement of the dates it covers. It does have `BookRef`, and a `RoomMoves`
+flag. What each does when a booking changes was checked on real exports taken before and after each change; only the
+result is recorded here:
+
+| Change in RezLynx | `BookRef` | Other findings | Verified |
+|---|---|---|---|
+| Departure date changed | same | — | 2026-12-23 |
+| Moved to another cottage before arrival | same | `RoomMoves` stayed `False` | 2026-12-23 |
+| Whole stay moved to other dates | same | — | 2026-12-23 |
+| Booking cancelled | row gone from the next export | no status column; other rows unchanged | 2026-12-25 |
+
+## Decision
+The full `BookRef`, suffix included, is the identity of a booking across imports. Two imports are compared by it in a pure
+domain function (R16). A cottage move is found by comparing `RoomID`, never by `RoomMoves`. The caller says which period
+both exports cover, and only a missing booking whose whole stay is inside that period counts as cancelled.
+
+## Alternatives considered
+- Cottage + dates as identity — each of the first three changes would look like a cancellation plus a new booking, and
+  the overrides would lose their booking.
+- `RoomMoves` to find cottage moves — it stayed `False` on a verified move.
+- Every missing `BookRef` is cancelled — last week's departures would be reported as cancelled as soon as the next export
+  starts later.
+- Read the period from the dates in the file — the first and last dates depend on which bookings exist, not on the range
+  the manager chose.
+- Compare in the CSV adapter — the comparison needs only bookings, and a later RezLynx API adapter must not import the
+  CSV one.
+
+## Consequences
+- Good: overrides keyed by `BookRef` still apply after a date change or a cottage move.
+- Good: the comparison is pure, so it is tested without a database. Storing the previous import, and asking for the
+  period, come with TURN-10.
+- Trade-off: a stay moved to dates outside the new export also disappears from it, so it is reported as cancelled if its
+  previous dates were inside the period. That is why a re-import never deletes overrides: if the `BookRef` comes back,
+  they apply again.
+- Trade-off: `BookRef` identifies a booking, not a cleaning task. When several bookings collapse into one task (R1), the
+  task carries the lowest ref, which changes if that booking is cancelled. Crew overrides (R8, TURN-44) must allow for it.
+- Not verified: whether the suffixes (`/1`, `/2`) of a group booking stay the same when one of its cottages is cancelled.
+  To be checked on real exports before TURN-10 stores imports.

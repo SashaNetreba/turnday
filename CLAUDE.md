@@ -98,7 +98,7 @@ Hard rules:
     comments (ignored) and no `.gitleaksignore`.
 - If pre-push or CI finds it, the data is already in a commit; deleting the file later doesn't remove it. Stop and tell the
   user: the history must be rewritten, and after a push it counts as published.
-- The importer must never read or store `GuestName`, rates, totals, GDS/CRS refs.
+- The importer must never read or store `GuestName`, `CreatedBy` (staff logins), rates, totals, GDS/CRS refs.
 - Seed data uses fictional housekeeper names.
 - No secrets in code; config via `.env` (git-ignored). `.env.example` will be added with the first env variable
   (`.gitignore` already has the `!.env.example` exception).

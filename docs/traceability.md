@@ -7,12 +7,12 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 
 ## Summary
 
-- Rules: 23 of 27 covered
+- Rules: 23 of 28 covered
 - Invariants: 25 of 27 covered
 
 ## NOT COVERED
 
-- Rules: R8, R13, R14, R15
+- Rules: R8, R13, R14, R15, R16
 - Invariants: 6, 10
 
 ## Rules
@@ -46,6 +46,7 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 | R13 Own assignment, today only | 0 | **NOT COVERED** |
 | R14 One open time entry | 0 | **NOT COVERED** |
 | R15 UTC storage | 0 | **NOT COVERED** |
+| R16 Re-import by booking ref | 0 | **NOT COVERED** |
 
 ## Invariants
 
