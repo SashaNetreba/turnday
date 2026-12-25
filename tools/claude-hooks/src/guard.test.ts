@@ -201,6 +201,9 @@ describe('checkBashCommand — Bash writes into .git/ and protected files are bl
     'mv x package.json',
     'sed -i s/a/b/ pnpm-workspace.yaml',
     'truncate -s 0 eslint.config.js',
+    'cp x tools/gitleaks/self-test.sh',
+    'sed -i s/a/b/ .gitleaks.toml',
+    'echo x >> .gitleaksignore',
     // forms that reach them
     'touch /repo/lefthook.yml',
     'cd tools && rm claude-hooks/src/guard.ts',

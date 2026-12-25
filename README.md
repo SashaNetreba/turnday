@@ -31,6 +31,8 @@ pnpm verify   # lint + typecheck + architecture check + unit tests
 pnpm dev      # API on :3000 + web page on Vite's dev server; upload tests/fixtures/rezlynx-guest-list.sample.csv
 ```
 
+To commit, also install [gitleaks](https://github.com/gitleaks/gitleaks) (`brew install gitleaks`): the git hooks fail without it.
+
 API and end-to-end tests:
 
 ```sh
@@ -67,6 +69,7 @@ tests/
 tools/
   traceability/        builds docs/traceability.md (rule → tests)
   claude-hooks/        Bash guard for Claude Code
+  gitleaks/            scan for secrets and guest data (hooks, CI) and the self-test of its rules
 ```
 
 Domain folders depend one way: `time ← tasks, staff ← plan ← assign` (a step may import any lower step; `tasks` and
@@ -99,8 +102,10 @@ The working agreement lives in the repo:
 - [.claude/skills](.claude/skills) — repeatable workflows: adding a domain rule, running the quality gate, writing an ADR.
 - [.claude/settings.json](.claude/settings.json) — what Claude Code may run without asking, what needs approval
   (e.g. `git commit`), and what is denied (e.g. `git push`, reading real guest exports or `.env`).
-- [lefthook.yml](lefthook.yml) — git hooks enforce the gate: lint, typecheck and unit tests before every commit;
-  `pnpm verify`, `pnpm test:api` and a fresh traceability matrix before every push. E2E runs in CI.
+- [lefthook.yml](lefthook.yml) — git hooks enforce the gate: lint, typecheck, unit tests and a gitleaks scan before every
+  commit; `pnpm verify`, `pnpm test:api`, a fresh traceability matrix and a history scan before every push. E2E runs in CI.
+- [.gitleaks.toml](.gitleaks.toml) — blocks secrets and real RezLynx guest lists, in the hooks and in CI. A
+  [self-test](tools/gitleaks/self-test.sh) proves on every CI run that the rules still catch bad samples.
 - [.claude/hooks](.claude/hooks) — a guard that blocks `git push` and hook bypasses in Claude Code's Bash commands. It
   exists because permission rules only match text: `git -C . push` slips past a `git push *` deny rule.
 - [docs/test-strategy.md](docs/test-strategy.md) — test levels, principles and the test naming convention.

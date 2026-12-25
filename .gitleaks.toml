@@ -1,0 +1,35 @@
+# gitleaks: blocks secrets and real RezLynx guest data (TURN-29). Used by lefthook.yml and the CI job `gitleaks`.
+# tools/gitleaks/self-test.sh proves these rules still match; run it after every change here.
+#
+# gitleaks can't see binary files, and its default config skips .xlsx/.docx/.pdf. Those formats, and the content of the
+# fixtures exempted below, are checked by packages/rezlynx-csv/test/fixtures-anonymised.test.ts.
+
+title = "Turnday"
+
+# Older versions may ignore parts of this config.
+minVersion = "v8.30.1"
+
+[extend]
+useDefault = true
+
+# Anchored to the start of a line (after a BOM, spaces or a double quote), like in an export. Column names inside code,
+# such as the importer test's header string, don't match.
+[[rules]]
+id = "rezlynx-guest-list-header"
+description = "Header of a RezLynx Guest List export: the file may hold real guest names"
+regex = '''(?im)^[\x{FEFF}\s"]*BookRef"?[ \t]*[,;\t][ \t]*"?GuestName\b'''
+keywords = ["bookref"]
+
+[[rules.allowlists]]
+description = "Anonymised fixtures; fixtures-anonymised.test.ts checks their content"
+paths = ['''^tests/fixtures/[^/]+\.sample\.csv$''']
+
+# Rows pasted without the header: BookRef with a line number, guest name, folio, arrival, departure.
+[[rules]]
+id = "rezlynx-guest-list-row"
+description = "Row of a RezLynx Guest List export: may hold a real guest name"
+regex = '''(?i)\b[A-Z0-9]+/\d+"?[,;\t]"?[^"\n]*"?[,;\t]"?\d*"?[,;\t]"?\d{2}/\d{2}/\d{4}[^,;\t\n]*[,;\t]"?\d{2}/\d{2}/\d{4}'''
+
+[[rules.allowlists]]
+description = "Anonymised fixtures; fixtures-anonymised.test.ts checks their content"
+paths = ['''^tests/fixtures/[^/]+\.sample\.csv$''']

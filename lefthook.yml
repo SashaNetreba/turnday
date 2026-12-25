@@ -10,9 +10,16 @@ pre-commit:
     # tool's real-doc test and pre-commit let it through. Runs on the working tree, like lint and typecheck.
     test:
       run: pnpm test
+    # Secrets and real guest data in the staged changes (.gitleaks.toml). Fails if gitleaks is missing, never skips.
+    gitleaks:
+      run: bash tools/gitleaks/scan.sh staged
 
 pre-push:
   commands:
+    # The same rules on every commit of the local branches: the last check before the public repo. It also sees commits
+    # that skipped pre-commit (rebase, cherry-pick).
+    gitleaks:
+      run: bash tools/gitleaks/scan.sh history
     verify:
       run: pnpm verify
     # API tests (Supertest, ~2 s, no Docker yet). E2E runs in CI only.
