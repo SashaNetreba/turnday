@@ -205,6 +205,76 @@ describe('parseGuestList — RezLynx Guest List export (docs/domain-model.md §8
     ]);
   });
 
+  describe('the set and order of columns are not fixed', () => {
+    const HEADER_23 = HEADER.replace('Infants,', 'Infants,CreatedDate,CreatedBy,');
+    /** A direct booking in the longer export: rates with two decimals, no GDS/CRS ref, no channel, RezLynx's typo. */
+    const VALUES: Readonly<Record<string, string>> = {
+      BookRef: 'TEST0001/1',
+      GuestName: 'Guest X',
+      Arrival: '01/12/2026 00:00:00',
+      Departure: '04/12/2026 00:00:00',
+      RoomID: '12',
+      RoomType: 'PREMUIM_3',
+      FirstNightRate: '99.00',
+      TotalCost: '199.00',
+      CreatedDate: '05/10/2026 00:00:00',
+      CreatedBy: 'STAFF1',
+      GDSRef: '',
+      CRSRef1: '',
+      Channel: '',
+    };
+    const exportWith = (header: string): string =>
+      csv(
+        header,
+        header
+          .split(',')
+          .map((column) => `"${VALUES[column] ?? '0'}",`)
+          .join(''),
+      );
+    const booking = {
+      externalRef: 'TEST0001/1',
+      cottageNumber: 12,
+      arrivalDate: '2026-12-01',
+      departureDate: '2026-12-04',
+      status: 'CONFIRMED',
+    };
+
+    it('reads a 23-column export: CreatedDate and CreatedBy after Infants', () => {
+      expect(HEADER_23.split(',')).toHaveLength(23);
+      expect(parseGuestList(exportWith(HEADER_23))).toEqual([booking]);
+    });
+
+    it('finds its columns by name when they come in another order', () => {
+      const reversed = HEADER_23.split(',').reverse().join(',');
+
+      expect(parseGuestList(exportWith(reversed))).toEqual([booking]);
+    });
+
+    it('needs only its four columns', () => {
+      expect(parseGuestList(exportWith('RoomID,Departure,Arrival,BookRef'))).toEqual([booking]);
+    });
+
+    it.each(['BookRef', 'Arrival', 'Departure', 'RoomID'])(
+      'fails on a 23-column export without %s, naming only that column',
+      (column) => {
+        const header = HEADER_23.split(',')
+          .filter((c) => c !== column)
+          .join(',');
+
+        expect(() => parseGuestList(exportWith(header))).toThrow(
+          new GuestListError(`Missing required column(s): ${column}`),
+        );
+      },
+    );
+
+    it('skips CreatedBy (staff logins) while parsing and returns nothing from it', () => {
+      const columns = HEADER_23.split(',');
+
+      expect(guestListColumns(columns)[columns.indexOf('CreatedBy')]).toBe(false);
+      expect(JSON.stringify(parseGuestList(exportWith(HEADER_23)))).not.toContain('STAFF1');
+    });
+  });
+
   it('returns nothing from the private columns: no guest name, rate, total or GDS/CRS ref', () => {
     const serialised = JSON.stringify(
       parseGuestList(csv(HEADER, row('A/1', '3', '01/12/2026', '04/12/2026'))),

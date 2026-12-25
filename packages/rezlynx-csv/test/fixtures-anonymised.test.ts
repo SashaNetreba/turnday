@@ -21,9 +21,13 @@ const COLUMNS =
   'BookRef,GuestName,FolioID,Arrival,Departure,RoomID,RoomType,Package,FirstNightRate,TotalCost,VIP,GroupedBKLines,' +
   'RoomMoves,Adults,Children,Infants,MarketSegment,MediaSource,GDSRef,CRSRef1,Channel';
 
+/** The longer export (docs/domain-model.md §8): 23 columns, two of them after Infants. */
+const COLUMNS_23 = COLUMNS.replace('Infants,', 'Infants,CreatedDate,CreatedBy,');
+
 const ANONYMISED: Readonly<Record<string, string>> = {
   BookRef: 'TEST0001/1',
   GuestName: 'Guest 1',
+  CreatedBy: 'STAFF1',
   FirstNightRate: '0.000',
   TotalCost: '0.000',
   GDSRef: 'GDS00001',
@@ -31,8 +35,9 @@ const ANONYMISED: Readonly<Record<string, string>> = {
 };
 
 /** A row as RezLynx writes it: every value quoted, a trailing comma. */
-const row = (changes: Readonly<Record<string, string>> = {}): string =>
-  COLUMNS.split(',')
+const row = (changes: Readonly<Record<string, string>> = {}, columns = COLUMNS): string =>
+  columns
+    .split(',')
     .map((column) => `"${changes[column] ?? ANONYMISED[column] ?? '1'}",`)
     .join('');
 const csv = (...lines: string[]): string => lines.join('\n') + '\n';
@@ -85,10 +90,32 @@ describe('fixtureProblems', () => {
     ]);
   });
 
-  it('reports a value beyond the 21 columns', () => {
-    expect(problems(COLUMNS, row() + '"Invented Person"')).toEqual([
-      'a.sample.csv line 2: unexpected value after the last column',
+  it('accepts an anonymised 23-column export', () => {
+    expect(problems(COLUMNS_23, row({}, COLUMNS_23))).toEqual([]);
+  });
+
+  it('accepts rates with two decimals and empty GDS/CRS refs, as in direct bookings', () => {
+    const direct = { FirstNightRate: '0.00', TotalCost: '0.00', GDSRef: '', CRSRef1: '' };
+
+    expect(problems(COLUMNS, row(direct))).toEqual([]);
+  });
+
+  it.each([
+    ['CreatedBy', 'invented.login'],
+    ['CreatedBy', ''],
+    ['GuestName', 'Invented Person'],
+    ['GDSRef', '1234567890'], // after the two extra columns: checked by name, not by position
+  ])('reports %s = %j in a 23-column export, without the value', (column, value) => {
+    expect(problems(COLUMNS_23, row({ [column]: value }, COLUMNS_23))).toEqual([
+      `a.sample.csv line 2: ${column} is not an anonymised value`,
     ]);
+  });
+
+  it('reports a value beyond the header columns', () => {
+    const problem = ['a.sample.csv line 2: unexpected value after the last column'];
+
+    expect(problems(COLUMNS, row() + '"Invented Person"')).toEqual(problem);
+    expect(problems(COLUMNS_23, row({}, COLUMNS_23) + '"Invented Person"')).toEqual(problem);
   });
 
   it('reports a header that is not the Guest List header: its columns could not be checked', () => {

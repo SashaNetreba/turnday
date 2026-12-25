@@ -36,11 +36,13 @@ nothing. The API-only policies (Monday week start, unknown RoomID → 400) are c
 - **The self-test** (`tools/gitleaks/self-test.sh`, first in the CI job) builds bad samples with an invented guest at run time
   and expects each rule to catch them. If a rule stops matching, CI goes red. No bad sample is stored in the repo.
 - **The fixture test** covers what gitleaks doesn't: `tests/fixtures/*.sample.csv` is exempt from the two guest list rules, so
-  the test checks every guest name against a fixed list of invented ones, and that booking refs, rates and GDS/CRS refs are
-  invented too. It also rejects document and spreadsheet files anywhere else. It reads the staged version of each file and
+  the test checks every guest name and staff login (`CreatedBy`) against a fixed list of invented ones, and that booking
+  refs, rates and GDS/CRS refs are invented too. A fixture must have one of the two known headers (21 or 23 columns,
+  domain-model §8); with any other header it fails. It also rejects document and spreadsheet files anywhere else. It reads the staged version of each file and
   reports file, line and column, never the value, because CI logs are public.
-- **Not detected, so review must catch it:** a guest name typed into code or text, a screenshot that shows real guests, and a
-  binary export renamed to another extension.
+- **Not detected, so review must catch it:** a guest name typed into code or text, a screenshot that shows real guests, a
+  binary export renamed to another extension, and rows pasted without their header from an export whose columns come in
+  another order (the row rule expects BookRef, guest name, folio, arrival, departure; a whole file is caught by its header).
 
 ## Reports
 
