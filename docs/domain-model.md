@@ -1,6 +1,6 @@
 # Domain Model — Housekeeping Scheduler
 
-> Status: **v0.9 — implemented** (R1–R12 except R8; R16 in progress, TURN-9) · Owner: Oleksandra Netreba
+> Status: **v0.9 — implemented** (R1–R12 except R8, and R16) · Owner: Oleksandra Netreba
 > v0.9 (TURN-9): new R16 — two imports are compared by `BookRef` (ADR 0007); §8 — import warnings, varying columns,
 > `RoomType` values, `CreatedBy` is personal data.
 > v0.8 (TURN-40): invariant 15 includes `deadline`; invariant 16 covers carried-over tasks (R5g); R9a — the day's

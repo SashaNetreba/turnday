@@ -7,12 +7,12 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 
 ## Summary
 
-- Rules: 23 of 28 covered
+- Rules: 24 of 28 covered
 - Invariants: 25 of 27 covered
 
 ## NOT COVERED
 
-- Rules: R8, R13, R14, R15, R16
+- Rules: R8, R13, R14, R15
 - Invariants: 6, 10
 
 ## Rules
@@ -24,7 +24,7 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 | R3 Non-schedulable cottages | 4 | covered |
 | R4 Estimated effort | 4 | covered |
 | R5 Time window | 12 | covered |
-| R5a Late checkout / early check-in | 17 | covered |
+| R5a Late checkout / early check-in | 18 | covered |
 | R5b At risk | 6 | covered |
 | R5c Deferral | 10 | covered |
 | R5d Priority | 10 | covered |
@@ -46,7 +46,7 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 | R13 Own assignment, today only | 0 | **NOT COVERED** |
 | R14 One open time entry | 0 | **NOT COVERED** |
 | R15 UTC storage | 0 | **NOT COVERED** |
-| R16 Re-import by booking ref | 0 | **NOT COVERED** |
+| R16 Re-import by booking ref | 26 | covered |
 
 ## Invariants
 
@@ -131,6 +131,7 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 
 ### R5a Late checkout / early check-in
 
+- packages/domain/test/rules/R16.compare-imports.test.ts › R16 — overrides stay with their booking › R5a / R16: after a date change and a cottage move, both overrides still act on the same refs
 - packages/domain/test/rules/R5a.time-overrides.test.ts › R5a — collapsed duplicate bookings (R1, invariant 11) › R5a: an override earlier than another collapsed booking's checkout does not pull earliestStart forward
 - packages/domain/test/rules/R5a.time-overrides.test.ts › R5a — collapsed duplicate bookings (R1, invariant 11) › R5a: an override on a non-representative collapsed booking still counts
 - packages/domain/test/rules/R5a.time-overrides.test.ts › R5a — duplicate overrides for one booking › R5a: reversing the duplicates gives the same result
@@ -347,6 +348,35 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 ### R12 Weekend rotation
 
 - packages/domain/test/rules/R11-R12.even-distribution.test.ts › R11 / R12 — even distribution › R12: on Sunday A has 4 shifts and B 3, both are available and the bounds allow either → B works Sunday
+
+### R16 Re-import by booking ref
+
+- packages/domain/test/rules/R16.compare-imports.test.ts › R16 — bookings in both imports › R16: a different status or check-out / check-in time is not a change
+- packages/domain/test/rules/R16.compare-imports.test.ts › R16 — bookings in both imports › R16: a stay moved outside the period is still changed, not cancelled, when the new import has it
+- packages/domain/test/rules/R16.compare-imports.test.ts › R16 — bookings in both imports › R16: changed: another arrival
+- packages/domain/test/rules/R16.compare-imports.test.ts › R16 — bookings in both imports › R16: changed: another cottage
+- packages/domain/test/rules/R16.compare-imports.test.ts › R16 — bookings in both imports › R16: changed: another departure
+- packages/domain/test/rules/R16.compare-imports.test.ts › R16 — bookings in both imports › R16: changed: other dates and another cottage
+- packages/domain/test/rules/R16.compare-imports.test.ts › R16 — bookings in both imports › R16: changed: the whole stay moved
+- packages/domain/test/rules/R16.compare-imports.test.ts › R16 — bookings in both imports › R16: refs that differ only in the suffix are different bookings
+- packages/domain/test/rules/R16.compare-imports.test.ts › R16 — bookings in both imports › R16: the same dates and cottage are unchanged
+- packages/domain/test/rules/R16.compare-imports.test.ts › R16 — bookings in one import only › R16: a missing booking inside the period is cancelled: arrives on the first day
+- packages/domain/test/rules/R16.compare-imports.test.ts › R16 — bookings in one import only › R16: a missing booking inside the period is cancelled: departs on the last day
+- packages/domain/test/rules/R16.compare-imports.test.ts › R16 — bookings in one import only › R16: a missing booking not fully inside is not covered: arrives the day before the first day
+- packages/domain/test/rules/R16.compare-imports.test.ts › R16 — bookings in one import only › R16: a missing booking not fully inside is not covered: departs the day after the last day
+- packages/domain/test/rules/R16.compare-imports.test.ts › R16 — bookings in one import only › R16: a ref only in the new import is added
+- packages/domain/test/rules/R16.compare-imports.test.ts › R16 — order and invalid input › R16: a period that ends before it starts is invalid; a single day is valid
+- packages/domain/test/rules/R16.compare-imports.test.ts › R16 — order and invalid input › R16: each list is in plain string order of the ref
+- packages/domain/test/rules/R16.compare-imports.test.ts › R16 — order and invalid input › R16: the same ref twice in one import is invalid, naming the import and the ref
+- packages/domain/test/rules/R16.compare-imports.test.ts › R16 — overrides stay with their booking › R5a / R16: after a date change and a cottage move, both overrides still act on the same refs
+- packages/domain/test/rules/R16.compare-imports.test.ts › R16 — properties › R16: a booking active in both is marked for exactly the fields that differ, else unchanged
+- packages/domain/test/rules/R16.compare-imports.test.ts › R16 — properties › R16: a missing booking is cancelled exactly when every day of its stay is in the period, else not covered
+- packages/domain/test/rules/R16.compare-imports.test.ts › R16 — properties › R16: every booking active in at least one import is in exactly one list
+- packages/domain/test/rules/R16.compare-imports.test.ts › R16 — properties › R16: importing the same bookings again changes nothing
+- packages/domain/test/rules/R16.compare-imports.test.ts › R16 — properties › R16: the order of the bookings never changes the result
+- packages/domain/test/rules/R16.compare-imports.test.ts › R16 — status CANCELLED counts as absent › R16: active before and marked cancelled now is cancelled
+- packages/domain/test/rules/R16.compare-imports.test.ts › R16 — status CANCELLED counts as absent › R16: cancelled before and active now is added
+- packages/domain/test/rules/R16.compare-imports.test.ts › R16 — status CANCELLED counts as absent › R16: cancelled before and still missing is not reported again
 
 ## Invariants → tests
 
