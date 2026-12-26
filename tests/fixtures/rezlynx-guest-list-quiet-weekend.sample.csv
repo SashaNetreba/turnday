@@ -1,0 +1,6 @@
+BookRef,GuestName,FolioID,Arrival,Departure,RoomID,RoomType,Package,FirstNightRate,TotalCost,VIP,GroupedBKLines,RoomMoves,Adults,Children,Infants,MarketSegment,MediaSource,GDSRef,CRSRef1,Channel
+"TEST0401/1","Guest 1","1","05/12/2026 00:00:00","11/12/2026 00:00:00","2","STABLE","BAR_SC1","0.00","0.00","0","False","False","2","0","0","DIRECT","WEBSITE","","","",
+"TEST0402/1","Guest 2","2","11/12/2026 00:00:00","14/12/2026 00:00:00","2","STABLE","BAR_SC1","0.00","0.00","0","False","False","2","0","0","DIRECT","WEBSITE","","","",
+"TEST0403/1","Guest 3","3","08/12/2026 00:00:00","12/12/2026 00:00:00","3","STABLE","BAR_SC1","0.00","0.00","0","False","False","2","0","0","DIRECT","WEBSITE","","","",
+"TEST0404/1","Guest 4","4","09/12/2026 00:00:00","13/12/2026 00:00:00","11","PREMIUM_4","BAR_SC1","0.00","0.00","0","False","False","2","0","0","DIRECT","WEBSITE","","","",
+"TEST0405/1","Guest 5","5","10/12/2026 00:00:00","13/12/2026 00:00:00","8","STABLE","BAR_SC1","0.00","0.00","0","False","False","2","0","0","DIRECT","WEBSITE","","","",

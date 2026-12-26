@@ -2,7 +2,8 @@
 
 Date: 2026-12-01
 Status: Accepted. Since TURN-9 an unknown RoomID is an import warning, not a 400 (domain-model §8), and the importer also
-reads RoomType, only to check it; the rest still holds.
+reads RoomType, only to check it. Since TURN-16 the request also needs the export's two dates (`exportFrom`, `exportTo`; R17).
+The rest still holds.
 
 ## Context
 Only `packages/domain` exists, so the API and E2E test levels (ADR 0002) have nothing to test, and the risks of
