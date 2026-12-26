@@ -7,10 +7,25 @@ const fixture = (name: string): string =>
 const sample = fixture('rezlynx-guest-list.sample.csv');
 const busy = fixture('rezlynx-guest-list-busy.sample.csv');
 
-/** The manager's steps: open the page, upload the export, pick the week, ask for the schedule. */
-async function showSchedule(page: Page, weekStart: string, csv = sample): Promise<void> {
+const quietWeekend = fixture('rezlynx-guest-list-quiet-weekend.sample.csv');
+
+const plusDays = (date: string, days: number): string =>
+  new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * The manager's steps: open the page, upload the export, enter its dates, pick the week, ask for the schedule. By default
+ * the export follows the README recipe: from the Sunday before the week, two weeks long.
+ */
+async function showSchedule(
+  page: Page,
+  weekStart: string,
+  csv = sample,
+  { from = plusDays(weekStart, -1), to = plusDays(weekStart, 14) } = {},
+): Promise<void> {
   await page.goto('/');
   await page.getByLabel('RezLynx Guest List CSV').setInputFiles(csv);
+  await page.getByLabel('Export from').fill(from);
+  await page.getByLabel('Export to').fill(to);
   await page.getByLabel('Week starting (Monday)').fill(weekStart);
   await page.getByRole('button', { name: 'Show schedule' }).click();
 }
@@ -106,25 +121,66 @@ test('an ordinary export shows no warnings and no notes', async ({ page }) => {
   await expect(page.getByRole('heading', { name: /^Import/ })).toHaveCount(0);
 });
 
-test('submitting without a file is blocked in the browser: nothing is sent to the API', async ({
+test('the manager sees that the export is too short for the week above the schedule, and which dates to export', async ({
   page,
 }) => {
-  const apiRequests: string[] = [];
-  page.on('request', (r) => {
-    if (r.url().includes('/api/')) apiRequests.push(r.url());
-  });
-  await page.goto('/');
-  await page.getByLabel('Week starting (Monday)').fill('2026-11-09');
+  await showSchedule(page, '2026-12-07', quietWeekend, { from: '2026-12-07', to: '2026-12-14' });
 
-  await page.getByRole('button', { name: 'Show schedule' }).click();
-
-  // The file input is required, so the browser refuses to submit the form (constraint validation).
-  const file = page.getByLabel('RezLynx Guest List CSV');
-  expect(await file.evaluate((el: HTMLInputElement) => el.validity.valueMissing)).toBe(true);
-  await expect(page.locator('form:invalid')).toHaveCount(1);
-  await expect(page.getByRole('alert')).toHaveCount(0);
-  expect(apiRequests).toEqual([]);
+  const warnings = page.getByRole('list', { name: 'Import warnings' });
+  await expect(warnings.getByRole('listitem')).toHaveText([
+    /^The export starts on 07\/12\/2026, .* export again from 06\/12\/2026 or earlier$/,
+    /^The export ends on 14\/12\/2026, .* export again to 15\/12\/2026 or later$/,
+  ]);
+  const assignments = page.getByRole('table', { name: 'Assignments' });
+  await expect(assignments.getByRole('cell', { name: 'Fri 11 Dec', exact: true })).toBeVisible();
+  const [warningsTop = NaN, assignmentsTop = NaN] = await Promise.all(
+    [warnings, assignments].map(async (part) => (await part.boundingBox())?.y),
+  );
+  expect(warningsTop).toBeLessThan(assignmentsTop);
 });
+
+test('the same quiet week shows no warning when the export just covers it', async ({ page }) => {
+  await showSchedule(page, '2026-12-07', quietWeekend, { from: '2026-12-06', to: '2026-12-15' });
+
+  await expect(page.getByRole('table', { name: 'Assignments' })).toBeVisible();
+  await expect(page.getByRole('list')).toHaveCount(0);
+});
+
+test('both export dates say which dates and which report they mean', async ({ page }) => {
+  await page.goto('/');
+
+  const hint = 'The dates you chose in RezLynx (Residents, Predicted)';
+  await expect(page.getByText(hint)).toBeVisible();
+  await expect(page.getByLabel('Export from')).toHaveAccessibleDescription(hint);
+  await expect(page.getByLabel('Export to')).toHaveAccessibleDescription(hint);
+});
+
+for (const missing of ['RezLynx Guest List CSV', 'Export from', 'Export to']) {
+  test(`submitting without "${missing}" is blocked in the browser: nothing is sent to the API`, async ({
+    page,
+  }) => {
+    const apiRequests: string[] = [];
+    page.on('request', (r) => {
+      if (r.url().includes('/api/')) apiRequests.push(r.url());
+    });
+    await page.goto('/');
+    // Everything else is filled in, so the missing field alone blocks the form.
+    if (missing !== 'RezLynx Guest List CSV')
+      await page.getByLabel('RezLynx Guest List CSV').setInputFiles(sample);
+    if (missing !== 'Export from') await page.getByLabel('Export from').fill('2026-11-08');
+    if (missing !== 'Export to') await page.getByLabel('Export to').fill('2026-11-23');
+    await page.getByLabel('Week starting (Monday)').fill('2026-11-09');
+
+    await page.getByRole('button', { name: 'Show schedule' }).click();
+
+    // The field is required, so the browser refuses to submit the form (constraint validation).
+    const field = page.getByLabel(missing);
+    expect(await field.evaluate((el: HTMLInputElement) => el.validity.valueMissing)).toBe(true);
+    await expect(page.locator('form:invalid')).toHaveCount(1);
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    expect(apiRequests).toEqual([]);
+  });
+}
 
 test('the manager sees the reason when the week does not start on a Monday', async ({ page }) => {
   await showSchedule(page, '2026-11-13'); // a Friday

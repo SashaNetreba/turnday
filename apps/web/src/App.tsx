@@ -39,6 +39,14 @@ export function App() {
           RezLynx Guest List CSV <input type="file" name="file" accept=".csv,text/csv" required />
         </label>
         <label>
+          Export from{' '}
+          <input type="date" name="exportFrom" aria-describedby="export-hint" required />
+        </label>
+        <label>
+          Export to <input type="date" name="exportTo" aria-describedby="export-hint" required />
+        </label>
+        <p id="export-hint">The dates you chose in RezLynx (Residents, Predicted)</p>
+        <label>
           Week starting (Monday) <input type="date" name="weekStart" required />
         </label>
         <button type="submit" disabled={busy}>

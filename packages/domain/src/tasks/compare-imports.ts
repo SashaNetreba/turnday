@@ -1,16 +1,11 @@
 import type { Booking } from './booking.js';
-import type { LocalDate } from '../time/local-date.js';
-
-/** The dates both imports cover, both days included. An input: the export does not state its range (R16). */
-export interface ImportPeriod {
-  readonly from: LocalDate;
-  readonly to: LocalDate;
-}
+import { isListed, type ExportRange } from './export-range.js';
 
 export interface CompareImportsInput {
   readonly previous: readonly Booking[];
   readonly current: readonly Booking[];
-  readonly period: ImportPeriod;
+  /** The dates the current export was made with (R17); the previous export's dates don't matter. */
+  readonly range: ExportRange;
 }
 
 /** A booking in both imports with other dates, another cottage, or both. */
@@ -27,8 +22,9 @@ export interface ImportComparison {
   readonly unchanged: readonly Booking[];
   readonly changed: readonly ChangedBooking[];
   readonly added: readonly Booking[];
+  /** Missing from the current import, although its range lists the stay: cancelled, or moved out of the range. */
   readonly cancelled: readonly Booking[];
-  /** Missing from the current import, but the stay is not fully inside the period, so not known to be cancelled. */
+  /** Missing from the current import, whose range does not list the stay, so not known to be cancelled. */
   readonly notCovered: readonly Booking[];
 }
 
@@ -39,9 +35,9 @@ export interface ImportComparison {
 export function compareImports({
   previous,
   current,
-  period,
+  range,
 }: CompareImportsInput): ImportComparison {
-  rejectInvalid(previous, current, period);
+  rejectInvalid(previous, current, range);
   const before = activeByRef(previous);
   const after = activeByRef(current);
 
@@ -56,8 +52,8 @@ export function compareImports({
     unchanged: kept.filter((c) => !isChanged(c)).map((c) => c.after),
     changed: kept.filter(isChanged),
     added: [...after.values()].filter((b) => !before.has(b.externalRef)),
-    cancelled: missing.filter((b) => isInside(b, period)),
-    notCovered: missing.filter((b) => !isInside(b, period)),
+    cancelled: missing.filter((b) => isListed(b, range)),
+    notCovered: missing.filter((b) => !isListed(b, range)),
   };
 }
 
@@ -69,10 +65,6 @@ const compareBooking = (before: Booking, after: Booking): ChangedBooking => ({
     before.arrivalDate !== after.arrivalDate || before.departureDate !== after.departureDate,
   cottageChanged: before.cottageNumber !== after.cottageNumber,
 });
-
-/** The whole stay, so the export must list it whether it filters by arrival, departure or nights in house. */
-const isInside = (b: Booking, period: ImportPeriod): boolean =>
-  b.arrivalDate >= period.from && b.departureDate <= period.to;
 
 /** By ref, in plain string order. A CANCELLED booking counts as absent (as in R1). */
 const activeByRef = (bookings: readonly Booking[]): ReadonlyMap<string, Booking> =>
@@ -86,14 +78,12 @@ const activeByRef = (bookings: readonly Booking[]): ReadonlyMap<string, Booking>
 function rejectInvalid(
   previous: readonly Booking[],
   current: readonly Booking[],
-  period: ImportPeriod,
+  range: ExportRange,
 ): void {
   const problems = [
     ...duplicateRefs(previous).map((ref) => `previous: ${ref} (twice)`),
     ...duplicateRefs(current).map((ref) => `current: ${ref} (twice)`),
-    ...(period.to < period.from
-      ? [`period ${period.from} – ${period.to} ends before it starts`]
-      : []),
+    ...(range.to <= range.from ? [`range ${range.from} – ${range.to} has no night`] : []),
   ];
   if (problems.length > 0) throw new Error(`Invalid imports: ${problems.join('; ')}`);
 }

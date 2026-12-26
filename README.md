@@ -9,10 +9,12 @@ around a clean, test-first architecture.
 
 Built:
 
-- Upload a RezLynx Guest List CSV export on a web page, pick a week (Monday), and see the schedule as a table:
-  date, cottage, housekeeper(s), flags, plus shortfalls. Staff and cottages come from a fixed seed for now (ADR 0006).
-- Shows import warnings above the schedule: a booking in an unknown cottage, or a room type that doesn't match the cottage
-  table. Softer notes cover unknown room types and columns.
+- Upload a RezLynx Guest List CSV export on a web page, enter the export's dates, pick a week (Monday), and see the schedule
+  as a table: date, cottage, housekeeper(s), flags, plus shortfalls. Staff and cottages come from a fixed seed for now
+  (ADR 0006).
+- Shows import warnings above the schedule: export dates that are too tight for the week or don't match the file (R17), a
+  booking in an unknown cottage, or a room type that doesn't match the cottage table. Softer notes cover unknown room types
+  and columns.
 - Compares two imports by BookRef: unchanged, changed (dates, cottage), added, cancelled. Built and tested in the domain
   (R16); the app uses it once imports are stored.
 - Turns a week of bookings into cleaning tasks with time windows (checkout → next check-in, manager overrides).
@@ -24,6 +26,21 @@ Planned:
 
 - A database (bookings, staff, availability), re-import by BookRef in the app, manager overrides in the UI.
 - Housekeepers start/stop work from their phone; managers see planned vs actual time.
+
+## Exporting from RezLynx
+
+The schedule is only as good as the export. In RezLynx, open the Guest List report and choose:
+
+| Setting | Value | Week of 28 Dec 2026 – 3 Jan 2027 |
+|---|---|---|
+| Report type | **Residents**, **Predicted** (not Arrivals, not Actual) | |
+| From | the Sunday before the week, or earlier | 27 Dec or earlier |
+| To | the Tuesday after the week, or later; two weeks recommended | 5 Jan or later, e.g. 11 Jan |
+
+Export to CSV, then enter the same two dates on the page. RezLynx lists guests with at least one night between the dates, so a
+guest leaving on the "from" date or arriving on the "to" date is not in the file. The page warns when a date is too tight for
+the week. It can't notice an Arrivals export: that one leaves out guests already in house, and so their cleanings (R17,
+[domain model §8](docs/domain-model.md)).
 
 ## Getting started
 
@@ -50,7 +67,7 @@ pnpm test:e2e:ui                          # the same in Playwright's UI mode
 
 ```
 apps/
-  api/                 NestJS REST API: POST /api/schedule (CSV + week start), seed staff/cottages (ADR 0006)
+  api/                 NestJS REST API: POST /api/schedule (CSV, export dates, week start), seed staff/cottages (ADR 0006)
   web/                 React + Vite manager page: upload, week picker, schedule table
 packages/
   domain/              pure TypeScript business logic, no framework, no I/O
