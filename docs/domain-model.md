@@ -1,6 +1,8 @@
 # Domain Model — Housekeeping Scheduler
 
-> Status: **v0.10 — implemented** (R1–R12 except R8, R16 and R17) · Owner: Oleksandra Netreba
+> Status: **v0.11 — implemented** (R1–R12 except R8, R16 and R17); R18–R28a are specified, not implemented · Owner: Oleksandra Netreba
+> v0.11 (TURN-10): new R18–R26a (access) and R27–R28a (publishing, manual moves); §5 — the role × action matrix; §3 —
+> storage entities, and a time entry belongs to a housekeeper, date and cottage instead of an assignment.
 > v0.10 (TURN-16): new R17 — the export's two dates are an input, checked against the week and the file; new invariant 28;
 > §8 — which RezLynx report to export and which bookings it lists (verified); R16 — a missing booking is cancelled when the
 > new export's range lists its stay, instead of only when the whole stay is inside.
@@ -11,7 +13,7 @@
 > `DEADLINE_PASSED` shortfalls ordered by deadline, cottage, departure date (R5g, invariant 7).
 > This document describes the business domain independently of any framework, database or UI.
 > The rules live in `packages/domain`. Which rules and invariants have tests, and which do not yet
-> (R8, R13–R15 are not built), is listed in the generated [traceability matrix](traceability.md).
+> (R8, R13–R15 and R18–R28a are not built), is listed in the generated [traceability matrix](traceability.md).
 
 ---
 
@@ -47,7 +49,9 @@ Goals:
 | **Weekend rotation** | Fair turn-taking for Saturday/Sunday shifts — chosen by the even distribution of the same week (R11, R12). |
 | **Weekly limit** | At most 6 shifts per housekeeper in a planning week — at least one day off (R9a). |
 | **Spread** | `U − L`: the gap between the upper and lower bound on regular housekeepers' weekly shifts (R11). |
-| **Time entry** | Actual start/stop recorded by a housekeeper for an assignment. |
+| **Time entry** | Actual start/stop recorded by a housekeeper for her cottage on a date. |
+| **Hours** | Recorded time (time entries). The planned estimate of a task (R4) is not hours. |
+| **Time correction** | A change to recorded time by a manager or admin, or by a republish that moved the task (R25, R27c). |
 | **Headcount** | Regular and reserve housekeepers available on a date, counted separately — derived from Housekeeper + Availability (R10); input to day planning (R10a, R10b). |
 | **Regular housekeeper** | A housekeeper who is not a reserve. |
 | **Reserve housekeeper** | Called only for a task that cannot wait (R10b). |
@@ -58,6 +62,13 @@ Goals:
 | **Week schedule** | `WeekSchedule`: the week plan (tasks per day, shortfall, carry-over) plus who cleans each task (ADR 0004, step 2: R9, R9a, R11, R12). |
 | **Carry-over** | A task still waiting after the planning week; it moves into the next week's planning (R5g). |
 | **Weekend alternative** | A weekday on which a free reserve could have cleaned a task that was deferred onto Saturday or Sunday. The manager chooses; the plan is unchanged (R5h). |
+| **Draft** | The version of a week's schedule that managers and admins edit. Housekeepers never see it (R27). |
+| **Published version** | The version of a week's schedule that housekeepers see. Only the last one counts (R27). |
+| **Manual move** | A housekeeper fixed to a cottage on a date by a manager or admin (R28). |
+| **Move conflict** | A manual move that no longer fits; it is listed until someone resolves it (R28a). |
+| **User** | An account that can sign in, with exactly one role (R23). Not the same as a housekeeper (a team member). |
+| **Invite** | A single-use link that creates a user with a fixed role (R22, R22a). |
+| **Access log** | Who changed whose access, and when (R24). |
 
 ---
 
@@ -150,11 +161,64 @@ Assignment
   weekendAlternative?:        # R5h: only on a task deferred onto Saturday or Sunday
     { date, housekeeperIds }  # the earliest weekday a reserve was free, and that reserve (requiredCrewSize ids)
 
-TimeEntry                     # R13–R15, not built yet
-  assignmentId
+TimeEntry                     # R13–R15, not built yet (TURN-32)
   housekeeperId
+  workDate: date              # Europe/London date of the start (R13)
+  cottageNumber: int          # follows the housekeeper's task when a republish moves it (R27c)
   startedAt: datetime (UTC)
   stoppedAt?: datetime (UTC)
+```
+
+A time entry has no reference to an assignment: every publication creates new assignments, and recorded time must outlive
+them. A housekeeper has at most one task per day (R9), so housekeeper and work date are enough to find the task.
+
+Entities of access and publishing. None is built yet. Planning will take only two of these as input: the manual moves (R28) and
+the published schedule of days that have passed (R27a):
+
+```
+User                          # R18, R23
+  loginName                   # unique
+  displayName                 # the real person: shared logins are not supported (R23)
+  role: HOUSEKEEPER | MANAGER | ADMIN
+  housekeeperId?              # required for the role HOUSEKEEPER, unique
+  active: boolean
+
+Invite                        # R22, R22a
+  recipientName               # "to whom" in the access log, before the user exists
+  role
+  housekeeperId?              # required for the role HOUSEKEEPER
+  createdBy, createdAt, expiresAt
+  usedAt?, cancelledAt?
+
+PasswordReset                 # R22b
+  userId
+  createdBy, createdAt, expiresAt
+  usedAt?
+
+AccessLogEntry                # R24
+  at
+  actor?                      # empty only for the command that invites the first admin
+  kind                        # invite sent / accepted / cancelled, reset created / used, role changed, activated, deactivated
+  to                          # the user, or the invite's recipient
+  oldRole?, newRole?
+
+Colleague toggle              # R19a: per housekeeper, default off; storage only, not a planning input
+
+ManualMove                    # R28: input to planning; setBy / setAt are storage metadata only, as for TimeOverride
+  housekeeperId, date         # at most one move per housekeeper and date
+  cottageNumber, departureDate # the task (at most one per cottage and departure date, invariant 11)
+  setBy, setAt
+
+ScheduleVersion               # R27: one draft per week, and every published version
+  weekStart
+  status: DRAFT | PUBLISHED
+  schedule: WeekSchedule
+  publishedBy?, publishedAt?
+
+TimeCorrection                # R25, R25a, R27c (TURN-32)
+  timeEntry
+  by, at, reason              # reason is never empty
+  old, new                    # start, stop and cottage; old is empty when a missing entry is added
 ```
 
 ### Reference data (seed)
@@ -376,7 +440,7 @@ TimeEntry                     # R13–R15, not built yet
     Monday are planned (R5f); everything else carries over (R5g). So `WEEKLY_LIMIT` can only happen on Sunday, for a
     task that cannot wait. In a week that does not start on Monday a task that could wait might reach it; the manager
     UI will not allow such weeks (§8 backlog).
-  - A manual 7th shift set by the manager is out of scope for v1 (§8 backlog).
+  - The limit applies to manual moves too (R28), until TURN-37 lets a manager allow a 7th shift explicitly.
   Example: week from Monday; A is the only regular, available every day, no reserve. Cottages 1–5 depart Monday to
   Friday and 6 on Saturday, each with an arrival the same day → A cleans one per day (6 shifts). Sunday cottage 7
   departs with an arrival Sunday 16:00 → `WEEKLY_LIMIT` shortfall.
@@ -501,15 +565,133 @@ TimeEntry                     # R13–R15, not built yet
   28 Dec, the departures on Mon 28 Dec are missing (with 30 Dec, those on 28, 29 and 30 Dec). With `to` = 4 Jan, the
   arrivals on Mon 4 Jan are missing.
 
+### Access
+Agreed with the manager on 2026-12-26. Who may do what is in the matrix in §5.
+
+- **R18. Signed in and permitted.** A request without a valid session gets **401**. A signed-in user without permission gets
+  **403**. Both are checked before the input is validated.
+  - Asking for another person's data without permission is 403 whether or not that data exists.
+  - Public are only: signing in, accepting an invite (R22) and using a reset link (R22b).
+- **R19. Own schedule.** A housekeeper sees her own schedule, as published (R27).
+  - She gets the date, cottage, type, time window, the task's flags and the "updated" mark (R27d). Booking refs, the
+    shortfall, and a reserve named in a weekend alternative (R5h) are not part of it.
+- **R19a. Colleagues' schedules.** Each housekeeper has a toggle, off by default, set by a manager or admin. While it is on,
+  she also sees her colleagues' published schedules, with their names. It never shows hours (R20).
+- **R20. Own hours only.** A housekeeper sees only her own hours, whatever the toggle (R19a). Managers and admins see
+  everyone's. Built in TURN-32.
+- **R20a. Past weeks.** A housekeeper sees her own hours for past weeks too (timesheet). Analytics are TURN-48. Built in
+  TURN-32.
+- **R21. Settings.** Managers and admins change `SchedulingConfig`: the cleaning durations (R4), the default check-out and
+  check-in times (R5) and the workday start (R5c). Check-out and workday start are separate settings, although both are
+  10:00 today. A change affects only schedules generated afterwards.
+- **R22. Invites.** Managers and admins invite users, for any role, admin included; there can be any number of admins. The role
+  is fixed in the invite.
+  - The app shows the invite as a link, once; the sender passes it on. No email is sent and no address is stored.
+  - An unused invite can be cancelled by a manager or admin. A cancelled invite no longer works.
+  - **One user per housekeeper.** An invite for a housekeeper who already has a user, active or not, can't be created (409).
+    If two unused invites exist for the same housekeeper, only the first one accepted works. The other is refused (409) with
+    a clear message that this housekeeper already has a user, not with a database error.
+- **R22a. Single use, 7 days.** An invite works once, and only while `now < createdAt + 7 days`. Opening the link does not use
+  it, because messaging apps open links to build previews; only submitting the form does.
+- **R22b. Password reset.** A manager or admin creates a reset link for an existing user. It works once, and only while
+  `now < createdAt + 24 hours`. As in R22a, only submitting the form uses it. Using it ends all of that user's sessions.
+  - Why shorter than an invite: it opens an existing account with all its rights and is handed over at once, so a longer
+    window only adds risk.
+- **R23. Role change.** Managers and admins change the role of an existing user, and activate or deactivate users. A removed
+  user is deactivated, not deleted, so the history keeps its names.
+  - **Housekeeper link.** Changing a user to `HOUSEKEEPER` requires a link to a Housekeeper; otherwise it is refused and
+    the role stays. The database guarantees the same: a user with that role can't be stored without the link.
+  - **One role per user.** Someone who sometimes stands in for a manager gets a second, separate manager account in their
+    own name. It is deactivated while it is not needed; each activation and deactivation is logged (R24).
+  - **Shared logins are not supported.** The logs (R24, R25) must name the real person.
+- **R23a. Immediate effect.** A role change applies from the user's next request, without signing in again. Deactivating a user
+  ends all their sessions.
+- **R23b. Last admin.** The last active admin can't be demoted or deactivated (409), not even when two requests arrive at the
+  same time.
+- **R23c. Open time entry.** Deactivating a housekeeper's user, or changing its role, is refused (409) while the housekeeper has
+  an open time entry (R14), until a manager or admin closes the entry (R25). Built in TURN-32.
+- **R24. Access log.** Logged are: an invite sent, accepted or cancelled; a reset link created or used; a role change; an
+  activation or deactivation. Each entry stores who, to whom, old role → new role (where there is one) and when. The change
+  and its entry are saved together or not at all. Managers and admins read the log.
+- **R25. Time correction.** Only managers and admins correct recorded time. Each correction stores who, when, old value → new
+  value and a reason, which can't be empty. Adding a missing entry (the housekeeper forgot to press Start) is a correction
+  with an empty old value. Recorded time is never deleted. Built in TURN-32.
+- **R25a. Visible correction.** The housekeeper sees that her time was corrected: old and new value, who, when and the reason.
+  Built in TURN-32.
+- **R26. Planning.** Managers and admins import bookings, set time overrides (R5a), enter availability (R10), and generate, edit
+  and publish schedules (R27).
+- **R26a. Reference data.** Managers and admins edit housekeepers (incl. `stableFirst` and `reserve`) and cottages.
+
+### Publishing and manual moves
+- **R27. Draft and published.** Managers and admins work on a **draft**. Housekeepers see only the last **published** version of
+  a week, never the draft. A week can be edited and republished at any time, also mid-week.
+- **R27a. Past days are frozen.** Republishing never changes a day before today (the current date in Europe/London). Those days
+  stay as they were published, and their shifts still count in the week (R9a, R11). Recorded time on a past day changes only
+  through a correction (R25).
+  - **First published mid-week:** the past days have no published version, so they stay empty, and the week is planned from
+    today on.
+  - **Known limit:** in such a week R9a and R11 count only the days from today. Work done earlier that week is not in the
+    app, so a housekeeper's real week may have more shifts than the plan shows.
+- **R27b. Started task stays.** A housekeeper who has pressed Start today can't be left without a task today: such a
+  publication is refused. Moving her to another cottage is allowed (R27c). Built in TURN-32.
+- **R27c. Time follows the move.** Today's tasks can move to another cottage, whether or not the housekeeper has pressed Start.
+  When a republish gives a housekeeper another cottage today, her time entry moves with the task. The move is recorded as a
+  time correction (R25): old cottage → new cottage, who published, when, reason "schedule changed". A manager or admin can
+  still correct it afterwards. Built in TURN-32.
+  Example: H1 has cottage 5 on Tuesday and presses Start. After a new booking she actually works in cottage 3. Later the
+  manager changes 5 → 3 and republishes → her time entry is now for cottage 3, with the correction 5 → 3. If she really
+  worked in cottage 5, the manager corrects it back.
+- **R27d. Updated mark.** After a republish, a housekeeper sees an "updated" mark on each of her days that changed. The first
+  publication of a week marks nothing. A mark stays until its day has passed. Push notifications are a later card.
+- **R28. Manual move.** A manager or admin can fix a housekeeper to a cottage on a date. Regenerating the schedule keeps the move
+  and plans everything else around it. The cottage she had before goes back into planning by the normal rules (another
+  housekeeper, deferral R5c, or shortfall R10a), so it is never lost.
+  - **A move fits** when its task exists and can be cleaned on that date, the housekeeper is active and available on that
+    date, and it is not her 7th shift of the week (R9a; until TURN-37, which will let a manager allow one explicitly).
+  - **What counts towards the 7th shift:** only her shifts on frozen past days (R27a) and her other manual moves that week.
+    Her automatic shifts don't count, because planning fits them around the moves.
+  - **Refused when made.** A move that doesn't fit at the moment it is made, or whose date is before today (R27a), is refused
+    (409) with the reason, and not stored.
+  - **One move per task.** A second manual move onto the same task is refused (409), whatever the date, as a task is cleaned
+    once. Crews (R8, TURN-44) will allow a second housekeeper on the same date.
+- **R28a. Move conflict.** A stored move that fitted when it was made and stops fitting later (R28), after a re-import or a
+  change of availability, is **never dropped or applied silently**. It stays stored, is not applied, and is listed as a
+  conflict.
+  - A manager or admin resolves it by changing or removing the move. Until then the week can't be published.
+  Example: H1 is moved to cottage 3 on Wednesday. A new import no longer has the departure from cottage 3 → the new draft
+  lists the move as a conflict, and publishing is refused until the manager resolves it.
+
 ---
 
 ## 5. Roles
 
-| Role | Can |
-|---|---|
-| **Admin** | everything, incl. cottages, housekeepers, configuration |
-| **Manager** | import bookings, set late checkout / early check-in, enter days off / holidays, generate/edit schedule, view time reports |
-| **Housekeeper** | see own schedule, start/stop work (mobile) |
+Each user has exactly one role (R23). ✓ = everyone's · **own** = only her own · – = 403. Without a session every row is 401
+(R18).
+
+| Action | Rule | Housekeeper | Manager | Admin |
+|---|---|---|---|---|
+| See own published schedule | R19, R27 | own | ✓ | ✓ |
+| See a colleague's published schedule | R19a | toggle on: ✓, off: – | ✓ | ✓ |
+| Set the colleague toggle | R19a | – | ✓ | ✓ |
+| See or edit a draft, publish | R26, R27 | – | ✓ | ✓ |
+| Move a housekeeper by hand, resolve a move conflict | R28, R28a | – | ✓ | ✓ |
+| Import bookings, generate a schedule | R26 | – | ✓ | ✓ |
+| Set or remove a time override | R26, R5a | – | ✓ | ✓ |
+| Enter availability | R26, R10 | – | ✓ | ✓ |
+| Read and change settings | R21 | – | ✓ | ✓ |
+| Edit housekeepers and cottages | R26a | – | ✓ | ✓ |
+| Send or cancel an invite, any role | R22 | – | ✓ | ✓ |
+| Create a password reset link | R22b | – | ✓ | ✓ |
+| List users, change a role, activate or deactivate | R23, R23b, R23c | – | ✓ | ✓ |
+| Read the access log | R24 | – | ✓ | ✓ |
+| Start / stop work (TURN-32) | R13, R14 | own | – | – |
+| See own hours, incl. past weeks (TURN-32) | R20, R20a | own | ✓ | ✓ |
+| See another person's hours (TURN-32) | R20 | – | ✓ | ✓ |
+| Correct recorded time (TURN-32) | R25 | – | ✓ | ✓ |
+| See time corrections (TURN-32) | R25a | own | ✓ | ✓ |
+
+**Manager and Admin have the same permissions today.** The only difference is that the last active admin is protected (R23b).
+A manager can also invite an admin or change their own role (R22, R23), so the two roles are not a security boundary.
 
 ---
 
@@ -608,6 +790,12 @@ Resolved:
 - [x] **Short-staffed Friday vs. weekend:** the plan may still defer onto the weekend; a free reserve on a weekday is
       offered as an alternative for the manager to choose → R5h.
 
+- [x] **Who sees what:** own schedule by default, colleagues' by a toggle, hours never (manager, 2026-12-26) → R19–R20a.
+- [x] **Accounts:** invite and reset links passed on by the sender; one role per user, no shared logins → R22–R23.
+- [x] **When housekeepers see a schedule:** draft, then publish; past days are frozen → R27, R27a.
+- [x] **Schedule changed after Start:** the time entry follows the task and the move is logged → R27b, R27c.
+- [x] **Manual changes:** a move survives regeneration; one that no longer fits is a conflict to resolve → R28, R28a.
+
 Open: none for v1.
 
 ---
@@ -699,9 +887,11 @@ Backlog:
 - [ ] API: housekeepers may enter their own availability; a manager entry for the same housekeeper and date wins.
       Deadline Thursday 18:00 for the next week; anyone who has not filled it in is treated as unavailable and the
       manager sees a "not filled in" list.
-- [ ] Manual 7th shift (R9a): the manager may assign a housekeeper a 7th shift to resolve a `WEEKLY_LIMIT` shortfall.
+- [ ] Manual 7th shift (R9a, R28): the manager may explicitly allow a housekeeper a 7th shift, e.g. to resolve a
+      `WEEKLY_LIMIT` shortfall — TURN-37.
 - [ ] Manager UI allows only planning weeks starting on Monday (R9a, R11: shifts are counted per planning week).
 - [ ] Contract hours in the even distribution (R11) — v1 counts every shift equally.
 - [ ] Weekend fairness across weeks (R12) — v1 has no multi-week history.
 - [ ] Manager UI: choose between the weekend plan and its alternative (R5h); accepting it moves the task to the
       weekday and calls the reserve.
+- [ ] Push notifications when a republish changes a housekeeper's day (R27d) — v1 shows only the "updated" mark.

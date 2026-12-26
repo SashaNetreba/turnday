@@ -7,12 +7,12 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 
 ## Summary
 
-- Rules: 25 of 29 covered
+- Rules: 25 of 54 covered
 - Invariants: 26 of 28 covered
 
 ## NOT COVERED
 
-- Rules: R8, R13, R14, R15
+- Rules: R8, R13, R14, R15, R18, R19, R19a, R20, R20a, R21, R22, R22a, R22b, R23, R23a, R23b, R23c, R24, R25, R25a, R26, R26a, R27, R27a, R27b, R27c, R27d, R28, R28a
 - Invariants: 6, 10
 
 ## Rules
@@ -48,6 +48,31 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 | R15 UTC storage | 0 | **NOT COVERED** |
 | R16 Re-import by booking ref | 28 | covered |
 | R17 Export range | 21 | covered |
+| R18 Signed in and permitted | 0 | **NOT COVERED** |
+| R19 Own schedule | 0 | **NOT COVERED** |
+| R19a Colleagues' schedules | 0 | **NOT COVERED** |
+| R20 Own hours only | 0 | **NOT COVERED** |
+| R20a Past weeks | 0 | **NOT COVERED** |
+| R21 Settings | 0 | **NOT COVERED** |
+| R22 Invites | 0 | **NOT COVERED** |
+| R22a Single use, 7 days | 0 | **NOT COVERED** |
+| R22b Password reset | 0 | **NOT COVERED** |
+| R23 Role change | 0 | **NOT COVERED** |
+| R23a Immediate effect | 0 | **NOT COVERED** |
+| R23b Last admin | 0 | **NOT COVERED** |
+| R23c Open time entry | 0 | **NOT COVERED** |
+| R24 Access log | 0 | **NOT COVERED** |
+| R25 Time correction | 0 | **NOT COVERED** |
+| R25a Visible correction | 0 | **NOT COVERED** |
+| R26 Planning | 0 | **NOT COVERED** |
+| R26a Reference data | 0 | **NOT COVERED** |
+| R27 Draft and published | 0 | **NOT COVERED** |
+| R27a Past days are frozen | 0 | **NOT COVERED** |
+| R27b Started task stays | 0 | **NOT COVERED** |
+| R27c Time follows the move | 0 | **NOT COVERED** |
+| R27d Updated mark | 0 | **NOT COVERED** |
+| R28 Manual move | 0 | **NOT COVERED** |
+| R28a Move conflict | 0 | **NOT COVERED** |
 
 ## Invariants
 
