@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 import { checkBashCommand, PROTECTED_DIRS, PROTECTED_FILES } from './guard.ts';
 
-describe('.claude/settings.json — Edit rules match what the guard protects from Bash', () => {
+describe('.claude/settings.json — permission rules', () => {
   const settingsPath = fileURLToPath(new URL('../../../.claude/settings.json', import.meta.url));
   const { permissions } = JSON.parse(readFileSync(settingsPath, 'utf8')) as {
     permissions: { allow: string[]; ask: string[]; deny: string[] };
@@ -45,6 +45,79 @@ describe('.claude/settings.json — Edit rules match what the guard protects fro
     // `pnpm exec vitest *` and `pnpm exec playwright *` were allowed once. Claude Code checks ask before allow, however
     // specific the allow rule is, so next to the ask rules above they did nothing and only looked like an exception.
     expect(permissions.allow.filter((rule) => /\bexec\b/.test(rule))).toEqual([]);
+  });
+
+  it.each([
+    'Bash(pnpm --filter @turnday/domain test)',
+    'Bash(pnpm --filter @turnday/domain test *)',
+    'Bash(pnpm --filter @turnday/rezlynx-csv test)',
+    'Bash(pnpm --filter @turnday/rezlynx-csv test *)',
+    'Bash(pnpm --filter @turnday/claude-hooks test)',
+    'Bash(pnpm --filter @turnday/claude-hooks test *)',
+    'Bash(pnpm --filter @turnday/traceability test)',
+    'Bash(pnpm --filter @turnday/traceability test *)',
+    'Bash(pnpm --filter @turnday/api test:api)',
+    'Bash(pnpm --filter @turnday/api test:api *)',
+  ])('allows the tests of one package: %s', (rule) => {
+    expect(permissions.allow).toContain(rule);
+  });
+
+  it('allows file edits (and so output redirects) in the Claude Code scratchpad, and nowhere else', () => {
+    const edits = permissions.allow.filter((rule) => /^(Edit|Write)\b/.test(rule));
+    expect(edits).toEqual(['Edit(//private/tmp/claude-*/**)']);
+  });
+
+  it.each(['Bash(mv *)', 'Bash(cp *)', 'Bash(rm *)'])(
+    'asks before files are moved, copied or removed: %s',
+    (rule) => {
+      // accept-edits mode runs mv and cp inside the repo without asking, unless an ask rule matches.
+      expect(permissions.ask).toContain(rule);
+    },
+  );
+
+  // As Claude Code matches them: `*` is any text, spaces included; the rest is literal.
+  const matches = (rule: string, command: string): boolean => {
+    const pattern = /^Bash\((.*)\)$/.exec(rule)?.[1];
+    if (pattern === undefined) return false;
+    const literal = pattern.split('*').map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'));
+    return new RegExp(`^${literal.join('.*')}$`).test(command);
+  };
+
+  it('has no allow rule that an ask or deny rule shadows (those are checked first)', () => {
+    const shadowed = permissions.allow
+      .filter((rule) => rule.startsWith('Bash('))
+      .flatMap((rule) => {
+        const command = rule.slice('Bash('.length, -1).replaceAll('*', 'x');
+        const by = [...permissions.deny, ...permissions.ask].filter((r) => matches(r, command));
+        return by.map((other) => `${rule} is shadowed by ${other}`);
+      });
+    expect(shadowed).toEqual([]);
+  });
+
+  it.each([
+    'rm /private/tmp/claude-501/x README.md',
+    'mv README.md docs/README.md',
+    'cp /private/tmp/claude-501/x README.md',
+    'git commit -m x',
+    'git push',
+    'git reset --hard',
+    'git restore README.md',
+    'pnpm add left-pad',
+    'pnpm exec prettier --write .',
+    'pnpm --filter @turnday/domain exec vitest run',
+    'npx cowsay',
+    'node /private/tmp/claude-501/x.mjs',
+    'bash -c "pnpm test"',
+  ])('has no allow rule that matches: %s', (command) => {
+    expect(permissions.allow.filter((rule) => matches(rule, command))).toEqual([]);
+  });
+});
+
+describe('pnpm-workspace.yaml', () => {
+  it('makes pnpm fail before a script when node_modules is out of date, instead of installing by itself', () => {
+    const path = fileURLToPath(new URL('../../../pnpm-workspace.yaml', import.meta.url));
+    // The pnpm 12 default is `install`: on 26.12 it put versions outside the lockfile into node_modules (TURN-16).
+    expect(readFileSync(path, 'utf8')).toMatch(/^verifyDepsBeforeRun: error$/m);
   });
 });
 

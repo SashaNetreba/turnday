@@ -13,6 +13,17 @@
       "Bash(pnpm test:api)",
       "Bash(pnpm test:e2e)",
       "Bash(pnpm build)",
+      "Bash(pnpm --filter @turnday/domain test)",
+      "Bash(pnpm --filter @turnday/domain test *)",
+      "Bash(pnpm --filter @turnday/rezlynx-csv test)",
+      "Bash(pnpm --filter @turnday/rezlynx-csv test *)",
+      "Bash(pnpm --filter @turnday/claude-hooks test)",
+      "Bash(pnpm --filter @turnday/claude-hooks test *)",
+      "Bash(pnpm --filter @turnday/traceability test)",
+      "Bash(pnpm --filter @turnday/traceability test *)",
+      "Bash(pnpm --filter @turnday/api test:api)",
+      "Bash(pnpm --filter @turnday/api test:api *)",
+      "Edit(//private/tmp/claude-*/**)",
       "Bash(git status)",
       "Bash(git status *)",
       "Bash(git diff *)",
@@ -41,7 +52,9 @@
       "Bash(pnpm -r exec *)",
       "Bash(npx *)",
       "Bash(pnpm add *)",
-      "Bash(rm *)"
+      "Bash(rm *)",
+      "Bash(mv *)",
+      "Bash(cp *)"
     ],
     "deny": [
       "Edit(/.git/**)",

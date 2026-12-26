@@ -3,6 +3,8 @@ packages:
   - packages/*
   - tools/*
   - tests/e2e
+# Before a script, fail if node_modules is out of date. The default (install) runs an install by itself.
+verifyDepsBeforeRun: error
 allowBuilds:
   lefthook: false
 overrides:

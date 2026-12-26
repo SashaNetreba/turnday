@@ -30,6 +30,12 @@ The testing principles behind them are in `docs/test-strategy.md`; this skill do
 5. **One mutant per rule criterion, in the real code.** For each criterion of the rule (each condition, tie-break or
    exception in its text), break exactly that criterion in the domain code, show which test goes red, revert. A
    criterion no mutant turns red is not proven, whatever the matrix says.
+   - **Work in a copy, never in the repo** (`CLAUDE.md` § How we work). Copy the whole repo, without git-ignored files but
+     with `pnpm-lock.yaml` and `pnpm-workspace.yaml`, into the scratchpad. Run `git init`, then
+     `pnpm install --frozen-lockfile --offline` inside the copy; if that fails, stop and ask the user. Never symlink or
+     share the repo's `node_modules`.
+   - **Unmutated control first.** Run the same tests in the copy before the first mutant. If they aren't green, fix the
+     copy: no mutant result counts until they are.
    - **A mutant counts only if the test fails on the rule it names.** Read the failure message: if it fails through
      an unrelated check (e.g. a shift counter instead of "the schedule is unchanged"), the criterion is not proven —
      add a direct assertion or say so in Known gaps.

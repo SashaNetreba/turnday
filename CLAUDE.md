@@ -59,6 +59,16 @@ Hard rules:
 - No `any`. `strict: true` in every tsconfig.
 - Run repo tools through `pnpm` scripts, never `npx`; `pnpm exec` asks first (ask rules in `.claude/settings.json`).
   Not covered by the ask rules: `pnpm exec` with `-C`, `--dir` or `--recursive`. Don't use those forms either.
+- One plain command per Bash call: no `cd`, loops or `bash -c` when separate calls will do. Every part of a compound
+  command must be allowed, or the whole line waits for approval.
+- If a script stops because `node_modules` is out of date (`verifyDepsBeforeRun: error` in `pnpm-workspace.yaml`), run
+  `pnpm install --frozen-lockfile`.
+- Run mutants only in a copy of the repo in the scratchpad, never in the repo itself:
+  - Copy every tracked and new file, including `pnpm-lock.yaml` and `pnpm-workspace.yaml`, but no git-ignored ones
+    (`node_modules`, `.env`, `private/`). Run `git init` in the copy: `prepare` installs the git hooks there.
+  - Run `pnpm install --frozen-lockfile --offline` inside the copy. If it fails, stop and ask the user.
+  - Never symlink or share the repo's `node_modules`: pnpm then installs through the link and changes the repo's packages.
+  - Run the tests unmutated first (the control). If the control isn't green, the mutant results don't count.
 - Git hooks (`lefthook.yml`) and a Claude Code Bash guard (`.claude/hooks/guard-bash.js`) enforce the gate and block
   push. Never bypass them (`--no-verify`, `commit -n`, `LEFTHOOK=0`, `core.hooksPath`, `lefthook uninstall`).
 - The guard also blocks commands that discard work (git reset, restore, checkout, switch -f, clean, stash drop/clear,
