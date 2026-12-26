@@ -46,7 +46,7 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 | R13 Own assignment, today only | 0 | **NOT COVERED** |
 | R14 One open time entry | 0 | **NOT COVERED** |
 | R15 UTC storage | 0 | **NOT COVERED** |
-| R16 Re-import by booking ref | 26 | covered |
+| R16 Re-import by booking ref | 28 | covered |
 | R17 Export range | 21 | covered |
 
 ## Invariants
@@ -354,7 +354,7 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 ### R16 Re-import by booking ref
 
 - packages/domain/test/rules/R16.compare-imports.test.ts › R16 — bookings in both imports › R16: a different status or check-out / check-in time is not a change
-- packages/domain/test/rules/R16.compare-imports.test.ts › R16 — bookings in both imports › R16: a stay moved outside the period is still changed, not cancelled, when the new import has it
+- packages/domain/test/rules/R16.compare-imports.test.ts › R16 — bookings in both imports › R16: a stay moved outside the range is still changed, not cancelled, when the new import has it
 - packages/domain/test/rules/R16.compare-imports.test.ts › R16 — bookings in both imports › R16: changed: another arrival
 - packages/domain/test/rules/R16.compare-imports.test.ts › R16 — bookings in both imports › R16: changed: another cottage
 - packages/domain/test/rules/R16.compare-imports.test.ts › R16 — bookings in both imports › R16: changed: another departure
@@ -362,17 +362,19 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 - packages/domain/test/rules/R16.compare-imports.test.ts › R16 — bookings in both imports › R16: changed: the whole stay moved
 - packages/domain/test/rules/R16.compare-imports.test.ts › R16 — bookings in both imports › R16: refs that differ only in the suffix are different bookings
 - packages/domain/test/rules/R16.compare-imports.test.ts › R16 — bookings in both imports › R16: the same dates and cottage are unchanged
-- packages/domain/test/rules/R16.compare-imports.test.ts › R16 — bookings in one import only › R16: a missing booking inside the period is cancelled: arrives on the first day
-- packages/domain/test/rules/R16.compare-imports.test.ts › R16 — bookings in one import only › R16: a missing booking inside the period is cancelled: departs on the last day
-- packages/domain/test/rules/R16.compare-imports.test.ts › R16 — bookings in one import only › R16: a missing booking not fully inside is not covered: arrives the day before the first day
-- packages/domain/test/rules/R16.compare-imports.test.ts › R16 — bookings in one import only › R16: a missing booking not fully inside is not covered: departs the day after the last day
+- packages/domain/test/rules/R16.compare-imports.test.ts › R16 — bookings in one import only › R16: a missing booking outside the range is not covered: arrives on "to"
+- packages/domain/test/rules/R16.compare-imports.test.ts › R16 — bookings in one import only › R16: a missing booking outside the range is not covered: departs on "from"
+- packages/domain/test/rules/R16.compare-imports.test.ts › R16 — bookings in one import only › R16: a missing booking the range lists is cancelled: arrives the day before "to"
+- packages/domain/test/rules/R16.compare-imports.test.ts › R16 — bookings in one import only › R16: a missing booking the range lists is cancelled: departs the day after "from"
+- packages/domain/test/rules/R16.compare-imports.test.ts › R16 — bookings in one import only › R16: a missing booking the range lists is cancelled: in house for the whole range
+- packages/domain/test/rules/R16.compare-imports.test.ts › R16 — bookings in one import only › R16: a missing booking the range lists is cancelled: inside the range
 - packages/domain/test/rules/R16.compare-imports.test.ts › R16 — bookings in one import only › R16: a ref only in the new import is added
-- packages/domain/test/rules/R16.compare-imports.test.ts › R16 — order and invalid input › R16: a period that ends before it starts is invalid; a single day is valid
+- packages/domain/test/rules/R16.compare-imports.test.ts › R16 — order and invalid input › R16: a range without a night is invalid ("to" on or before "from"); one night is valid
 - packages/domain/test/rules/R16.compare-imports.test.ts › R16 — order and invalid input › R16: each list is in plain string order of the ref
 - packages/domain/test/rules/R16.compare-imports.test.ts › R16 — order and invalid input › R16: the same ref twice in one import is invalid, naming the import and the ref
 - packages/domain/test/rules/R16.compare-imports.test.ts › R16 — overrides stay with their booking › R5a / R16: after a date change and a cottage move, both overrides still act on the same refs
 - packages/domain/test/rules/R16.compare-imports.test.ts › R16 — properties › R16: a booking active in both is marked for exactly the fields that differ, else unchanged
-- packages/domain/test/rules/R16.compare-imports.test.ts › R16 — properties › R16: a missing booking is cancelled exactly when every day of its stay is in the period, else not covered
+- packages/domain/test/rules/R16.compare-imports.test.ts › R16 — properties › R16: a missing booking is cancelled exactly when at least one night of its stay is in the range, else not covered
 - packages/domain/test/rules/R16.compare-imports.test.ts › R16 — properties › R16: every booking active in at least one import is in exactly one list
 - packages/domain/test/rules/R16.compare-imports.test.ts › R16 — properties › R16: importing the same bookings again changes nothing
 - packages/domain/test/rules/R16.compare-imports.test.ts › R16 — properties › R16: the order of the bookings never changes the result

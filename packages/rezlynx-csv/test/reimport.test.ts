@@ -24,7 +24,7 @@ it('two exports of December: departure moved, cottage changed, stay shifted, boo
   const result = compareImports({
     previous: importOf('before'),
     current: importOf('after'),
-    period: { from: localDate('2026-12-01'), to: localDate('2026-12-31') },
+    range: { from: localDate('2026-12-01'), to: localDate('2026-12-31') },
   });
 
   expect(result.changed).toMatchObject([

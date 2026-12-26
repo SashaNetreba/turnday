@@ -2,7 +2,8 @@
 
 > Status: **v0.10 — implemented** (R1–R12 except R8, R16 and R17) · Owner: Oleksandra Netreba
 > v0.10 (TURN-16): new R17 — the export's two dates are an input, checked against the week and the file; new invariant 28;
-> §8 — which RezLynx report to export and which bookings it lists (verified).
+> §8 — which RezLynx report to export and which bookings it lists (verified); R16 — a missing booking is cancelled when the
+> new export's range lists its stay, instead of only when the whole stay is inside.
 > v0.9 (TURN-9): new R16 — two imports are compared by `BookRef` (ADR 0007); §8 — import warnings, varying columns,
 > `RoomType` values, `CreatedBy` is personal data.
 > v0.8 (TURN-40): invariant 15 includes `deadline`; invariant 16 covers carried-over tasks (R5g); R9a — the day's
@@ -461,21 +462,22 @@ TimeEntry                     # R13–R15, not built yet
   - **changed** — in both, with other dates (arrival, departure or both), another cottage, or both; each kind of change is
     marked separately, and the booking is given as it was and as it is now;
   - **added** — only in the new import;
-  - **cancelled** — only in the previous import, and its whole stay is inside the **period** both imports cover
-    (`arrivalDate >= from` and `departureDate <= to`, both days included);
-  - **not covered** — only in the previous import, and its stay is not fully inside the period: the new import may leave it
-    out for that reason alone, so it is not reported as cancelled.
-  - The period is an input: the export does not state its range.
+  - **cancelled** — only in the previous import, although the new export's range lists its stay (R17: at least one night in
+    the range, `arrivalDate < to` and `departureDate > from`);
+  - **not covered** — only in the previous import, and the new export's range does not list its stay: it is missing for that
+    reason alone, so it is not reported as cancelled.
+  - The range is an input: the two dates the **new** export was made with (R17). The previous export's dates don't matter.
   - A booking with status `CANCELLED` counts as absent, in either import (as in R1). Status and check-out / check-in times
     are not compared: the export has none.
-  - The same ref twice in one import, or a period that ends before it starts, makes the input **invalid**.
+  - The same ref twice in one import, or a range without a night (`to` is not after `from`), makes the input **invalid**.
   - Each list is ordered by `externalRef` (plain string order), whatever the input order.
   - **Overrides are not touched.** The comparison neither takes nor returns them. They stay with their `bookingRef`, so they
-    still act after a date change or a cottage move (R5a). A stay moved outside the new import's dates looks cancelled if
-    its previous dates were inside the period, so a re-import never deletes an override, not even for a cancelled booking.
-  Example (period 1–31 Dec 2026): the previous import has A/1 (cottage 3, 4–7 Dec), B/1 (cottage 5, 10–12 Dec) and C/1
-  (cottage 6, 28 Nov – 2 Dec). The new one has A/1 in cottage 4, 4–8 Dec, and D/1 → A/1 changed (dates and cottage), B/1
-  cancelled, C/1 not covered, D/1 added.
+    still act after a date change or a cottage move (R5a). A stay whose new dates the range no longer lists looks cancelled:
+    it was moved away, or a guest in house at `from` now leaves on `from`. So a re-import never deletes an override, not
+    even for a cancelled booking.
+  Example (new export from 1 to 31 Dec 2026): the previous import has A/1 (cottage 3, 4–7 Dec), B/1 (cottage 5, 28 Nov –
+  2 Dec) and C/1 (cottage 6, 27 Nov – 1 Dec). The new one has A/1 in cottage 4, 4–8 Dec, and D/1 → A/1 changed (dates and
+  cottage), B/1 cancelled (its night of 1 Dec is in the range), C/1 not covered (it leaves on `from`), D/1 added.
 - **R17. Export range.** The manager enters the two dates chosen in RezLynx, `from` and `to`. They are an input: the export
   does not state them, and the dates in the file don't show them (a quiet week looks the same as a short export).
   - **Listed.** The export lists a booking when it has at least one night in the range: `arrivalDate < to` and
@@ -682,6 +684,7 @@ Backlog:
 
 - [ ] Carried-over tasks (R5g) keep the deadline from the export they were planned with. When carry-over is stored,
       recalculate it from the newest import, or an arrival that is only in the new export is missed — TURN-10.
+- [ ] The change report (R16) says "cancelled or moved" to the manager, not just "cancelled" — TURN-10.
 - [ ] Check in RezLynx on Residents + Predicted, before imports are stored (TURN-10): does a cancelled booking disappear,
       and is a guest who has already checked out still listed? If not, an export made during the week misses finished stays.
 - [ ] Adapter/API **reports orphan overrides** (R5a): an override whose booking is unknown, cancelled or produces no task

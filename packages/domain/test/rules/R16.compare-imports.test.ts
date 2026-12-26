@@ -5,8 +5,8 @@ import type {
   Booking,
   BookingStatus,
   CompareImportsInput,
+  ExportRange,
   ImportComparison,
-  ImportPeriod,
   LocalDate,
   TimeOverride,
 } from '../../src/index.js';
@@ -25,7 +25,8 @@ import {
   seedCottages,
 } from '../support/bookings.js';
 
-const december: ImportPeriod = { from: localDate('2026-12-01'), to: localDate('2026-12-31') };
+/** The nights from 1 Dec up to, not including, 31 Dec (R17). */
+const december: ExportRange = { from: localDate('2026-12-01'), to: localDate('2026-12-31') };
 const nothing: ImportComparison = {
   unchanged: [],
   changed: [],
@@ -33,8 +34,8 @@ const nothing: ImportComparison = {
   cancelled: [],
   notCovered: [],
 };
-const compare = (previous: Booking[], current: Booking[], period = december): ImportComparison =>
-  compareImports({ previous, current, period });
+const compare = (previous: Booking[], current: Booking[], range = december): ImportComparison =>
+  compareImports({ previous, current, range });
 
 describe('R16 — bookings in both imports', () => {
   const before = booking('A/1', 3, '2026-12-04', '2026-12-07');
@@ -58,7 +59,7 @@ describe('R16 — bookings in both imports', () => {
     });
   });
 
-  it('R16: a stay moved outside the period is still changed, not cancelled, when the new import has it', () => {
+  it('R16: a stay moved outside the range is still changed, not cancelled, when the new import has it', () => {
     const after = booking('A/1', 3, '2027-01-04', '2027-01-07');
 
     expect(compare([before], [after]).changed).toHaveLength(1);
@@ -94,18 +95,20 @@ describe('R16 — bookings in one import only', () => {
   });
 
   it.each([
-    ['arrives on the first day', '2026-12-01', '2026-12-04'],
-    ['departs on the last day', '2026-12-28', '2026-12-31'],
-  ])('R16: a missing booking inside the period is cancelled: %s', (_what, arrival, departure) => {
+    ['inside the range', '2026-12-10', '2026-12-12'],
+    ['departs the day after "from"', '2026-11-28', '2026-12-02'],
+    ['arrives the day before "to"', '2026-12-30', '2027-01-03'],
+    ['in house for the whole range', '2026-11-20', '2027-01-10'],
+  ])('R16: a missing booking the range lists is cancelled: %s', (_what, arrival, departure) => {
     const b = booking('B/1', 5, arrival, departure);
 
     expect(compare([b], [])).toEqual({ ...nothing, cancelled: [b] });
   });
 
   it.each([
-    ['arrives the day before the first day', '2026-11-30', '2026-12-04'],
-    ['departs the day after the last day', '2026-12-28', '2027-01-01'],
-  ])('R16: a missing booking not fully inside is not covered: %s', (_what, arrival, departure) => {
+    ['departs on "from"', '2026-11-27', '2026-12-01'],
+    ['arrives on "to"', '2026-12-31', '2027-01-03'],
+  ])('R16: a missing booking outside the range is not covered: %s', (_what, arrival, departure) => {
     const b = booking('C/1', 6, arrival, departure);
 
     expect(compare([b], [])).toEqual({ ...nothing, notCovered: [b] });
@@ -132,7 +135,7 @@ describe('R16 — status CANCELLED counts as absent', () => {
 describe('R16 — order and invalid input', () => {
   it('R16: each list is in plain string order of the ref', () => {
     const stay = (ref: string): Booking => booking(ref, 3, '2026-12-04', '2026-12-07');
-    const early = (ref: string): Booking => booking(ref, 3, '2026-11-20', '2026-12-07');
+    const early = (ref: string): Booking => booking(ref, 3, '2026-11-20', '2026-12-01');
     const moved = (ref: string): Booking => booking(ref, 4, '2026-12-04', '2026-12-07');
     const refs = (list: readonly Booking[]): string[] => list.map((b) => b.externalRef);
 
@@ -156,13 +159,16 @@ describe('R16 — order and invalid input', () => {
     expect(() => compare([a], [b, b])).toThrow('Invalid imports: current: B/1 (twice)');
   });
 
-  it('R16: a period that ends before it starts is invalid; a single day is valid', () => {
+  it('R16: a range without a night is invalid ("to" on or before "from"); one night is valid', () => {
     const day = localDate('2026-12-04');
 
     expect(() => compare([], [], { from: day, to: localDate('2026-12-03') })).toThrow(
-      'Invalid imports: period 2026-12-04 – 2026-12-03 ends before it starts',
+      'Invalid imports: range 2026-12-04 – 2026-12-03 has no night',
     );
-    expect(compare([], [], { from: day, to: day })).toEqual(nothing);
+    expect(() => compare([], [], { from: day, to: day })).toThrow(
+      'Invalid imports: range 2026-12-04 – 2026-12-04 has no night',
+    );
+    expect(compare([], [], { from: day, to: localDate('2026-12-05') })).toEqual(nothing);
   });
 });
 
@@ -244,11 +250,11 @@ describe('R16 — properties', () => {
         return [{ ...b, status: 'CONFIRMED' }];
     }
   };
-  const periodArb = fc
-    .record({ from: fc.integer({ min: -10, max: 10 }), days: fc.integer({ min: 0, max: 25 }) })
-    .map(({ from, days }): ImportPeriod => ({
+  const rangeArb = fc
+    .record({ from: fc.integer({ min: -10, max: 10 }), nights: fc.integer({ min: 1, max: 25 }) })
+    .map(({ from, nights }): ExportRange => ({
       from: addDays(propertyBase, from),
-      to: addDays(propertyBase, from + days),
+      to: addDays(propertyBase, from + nights),
     }));
   /**
    * As the importer returns them: at least one night (§8). Real exports drop cancelled rows, so CANCELLED is rare
@@ -283,7 +289,7 @@ describe('R16 — properties', () => {
             ...previous.flatMap((b, i) => applyChange(b, changes[i] ?? 'keep')),
             ...all.slice(0, 3),
           ]),
-        period: periodArb,
+        range: rangeArb,
       });
     });
   /** `input` plus one booking that has `status` in the previous import and then gets `change`. */
@@ -313,28 +319,33 @@ describe('R16 — properties', () => {
       ),
     })
     .map(({ input, b, transition: [status, change] }) => withBooking(input, b, status, change));
-  /** Focused: a missing booking with one end exactly on the edge of the period or one day outside; the other end fits. */
+  /** Focused: a missing booking that leaves on "from" or arrives on "to" (not listed), or has just one night inside. */
   const edgeArb = fc
     .record({
       input: broadArb,
       b: importedArb,
-      edge: fc.constantFrom('on from', 'before from', 'on to', 'after to'),
-      slack: fc.integer({ min: 0, max: 10 }),
+      edge: fc.constantFrom(
+        'leaves on from',
+        'leaves after from',
+        'arrives on to',
+        'arrives before to',
+      ),
+      slack: fc.integer({ min: 1, max: 10 }),
     })
     .map(({ input, b, edge, slack }): CompareImportsInput => {
       const from = {
-        'on from': b.arrivalDate,
-        'before from': addDays(b.arrivalDate, 1),
-        'on to': addDays(b.arrivalDate, -slack),
-        'after to': addDays(b.arrivalDate, -slack),
+        'leaves on from': b.departureDate,
+        'leaves after from': addDays(b.departureDate, -1),
+        'arrives on to': addDays(b.arrivalDate, -slack),
+        'arrives before to': addDays(b.arrivalDate, -slack),
       }[edge];
       const to = {
-        'on from': addDays(b.departureDate, slack),
-        'before from': addDays(b.departureDate, slack),
-        'on to': b.departureDate,
-        'after to': addDays(b.departureDate, -1),
+        'leaves on from': addDays(b.departureDate, slack),
+        'leaves after from': addDays(b.departureDate, slack),
+        'arrives on to': b.arrivalDate,
+        'arrives before to': addDays(b.arrivalDate, 1),
       }[edge];
-      return { ...withBooking(input, b, 'CONFIRMED', 'drop'), period: { from, to } };
+      return { ...withBooking(input, b, 'CONFIRMED', 'drop'), range: { from, to } };
     });
   const importsArb: fc.Arbitrary<CompareImportsInput> = fc.oneof(
     { weight: 1, arbitrary: broadArb },
@@ -366,14 +377,17 @@ describe('R16 — properties', () => {
     );
   });
 
-  it('R16: a missing booking is cancelled exactly when every day of its stay is in the period, else not covered', () => {
+  it('R16: a missing booking is cancelled exactly when at least one night of its stay is in the range, else not covered', () => {
     fc.assert(
       fc.property(importsArb, (input) => {
         const now = new Set(activeRefs(input.current));
         const missing = input.previous.filter((b) => isActive(b) && !now.has(b.externalRef));
-        const covered = new Set(days(input.period.from, input.period.to));
+        // Counted night by night: the night of the arrival is in, the day of the departure is not.
+        const nights = (first: LocalDate, end: LocalDate): LocalDate[] =>
+          days(first, addDays(end, -1));
+        const covered = new Set(nights(input.range.from, input.range.to));
         const isCovered = (b: Booking): boolean =>
-          days(b.arrivalDate, b.departureDate).every((day) => covered.has(day));
+          nights(b.arrivalDate, b.departureDate).some((night) => covered.has(night));
 
         const r = compareImports(input);
 
@@ -422,8 +436,8 @@ describe('R16 — properties', () => {
 
   it('R16: importing the same bookings again changes nothing', () => {
     fc.assert(
-      fc.property(importsArb, ({ previous, period }) => {
-        const r = compareImports({ previous, current: previous, period });
+      fc.property(importsArb, ({ previous, range }) => {
+        const r = compareImports({ previous, current: previous, range });
 
         expect({ ...r, unchanged: [] }).toEqual(nothing);
         expect(r.unchanged.map((b) => b.externalRef)).toEqual(activeRefs(previous).sort());

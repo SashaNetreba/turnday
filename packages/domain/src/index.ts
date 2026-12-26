@@ -7,7 +7,6 @@ export {
   type ChangedBooking,
   type CompareImportsInput,
   type ImportComparison,
-  type ImportPeriod,
 } from './tasks/compare-imports.js';
 export type { Cottage, CottageType } from './tasks/cottage.js';
 export { deriveCleaningTasks } from './tasks/derive-cleaning-tasks.js';
