@@ -17,6 +17,19 @@ result is recorded here:
 | Whole stay moved to other dates | same | — | 2026-12-23 |
 | Booking cancelled | row gone from the next export | no status column; other rows unchanged | 2026-12-25 |
 
+Which bookings an export lists depends on the report type (verified 2026-12-26, TURN-16):
+
+| Report | Lists |
+|---|---|
+| Residents + Predicted | every booking with at least one night in the range: arrival < "to" and departure > "from" |
+| Residents + Actual | bookings by status, including stays from weeks ago that were never checked out |
+| Arrivals | only guests who arrive in the range; guests already in house, and their departures, are missing |
+
+All checks used the RezLynx Guest List report. The changes in the first table (23–25 Dec) were checked on report type
+Arrivals; the listing rule for Residents + Predicted on 26 Dec. The app expects Residents + Predicted (domain-model §8,
+R17). The `BookRef` findings don't depend on the report type. The cancellation is to be checked again on Residents +
+Predicted before TURN-10 stores imports.
+
 ## Decision
 The full `BookRef`, suffix included, is the identity of a booking across imports. Two imports are compared by it in a pure
 domain function (R16). A cottage move is found by comparing `RoomID`, never by `RoomMoves`. The caller says which period

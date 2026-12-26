@@ -1,6 +1,8 @@
 # Domain Model — Housekeeping Scheduler
 
-> Status: **v0.9 — implemented** (R1–R12 except R8, and R16) · Owner: Oleksandra Netreba
+> Status: **v0.10 — implemented** (R1–R12 except R8, R16 and R17) · Owner: Oleksandra Netreba
+> v0.10 (TURN-16): new R17 — the export's two dates are an input, checked against the week and the file; new invariant 28;
+> §8 — which RezLynx report to export and which bookings it lists (verified).
 > v0.9 (TURN-9): new R16 — two imports are compared by `BookRef` (ADR 0007); §8 — import warnings, varying columns,
 > `RoomType` values, `CreatedBy` is personal data.
 > v0.8 (TURN-40): invariant 15 includes `deadline`; invariant 16 covers carried-over tasks (R5g); R9a — the day's
@@ -201,8 +203,8 @@ TimeEntry                     # R13–R15, not built yet
     ⚠ Premium with an 11:00 checkout and a same-day arrival has zero slack (11:00 + 300 min = 16:00) → tight.
   - Times in the domain are **local wall-clock** (date + `HH:MM`), with no time zones; adapters convert to/from UTC (R15).
   - **Input coverage:** the bookings passed in must cover at least the planning week **plus the following days up to each
-    cottage's next arrival**. With a too-short export a task **silently gets no deadline and is therefore never tight** —
-    a known limitation of the input, not detected by the domain (see §8 backlog).
+    cottage's next arrival**. If a next arrival is missing from the input, the task gets no deadline: it is never tight and
+    can always wait. The bookings alone don't show that something is missing; R17 checks the export's dates instead.
 - **R5a. Late checkout / early check-in.** The manager can set a late checkout or an early check-in on a booking in the app. These overrides change `earliestStart` / `deadline`, are stored separately from imported data, and survive CSV re-imports.
   - Overrides are a **pure input** to the domain (`bookingRef`, `kind`, `time`); storing them, `setBy` / `setAt` and
     surviving re-imports (invariant 10) are the adapter's job.
@@ -474,6 +476,28 @@ TimeEntry                     # R13–R15, not built yet
   Example (period 1–31 Dec 2026): the previous import has A/1 (cottage 3, 4–7 Dec), B/1 (cottage 5, 10–12 Dec) and C/1
   (cottage 6, 28 Nov – 2 Dec). The new one has A/1 in cottage 4, 4–8 Dec, and D/1 → A/1 changed (dates and cottage), B/1
   cancelled, C/1 not covered, D/1 added.
+- **R17. Export range.** The manager enters the two dates chosen in RezLynx, `from` and `to`. They are an input: the export
+  does not state them, and the dates in the file don't show them (a quiet week looks the same as a short export).
+  - **Listed.** The export lists a booking when it has at least one night in the range: `arrivalDate < to` and
+    `departureDate > from`. So a guest leaving on `from` and a guest arriving on `to` are **not** listed (§8).
+  - **Starts too late:** `from` is after week start − 1. Every guest who departs from week start up to and including `from`
+    is then not listed, so their cleanings are missing.
+  - **Ends too early:** `to` is before week start + 8. The next arrivals are then not all known up to week start + 7, the
+    first day after the week, so a clean may be planned too late.
+    - Why that day: it is the latest day this week's planning can move a clean to (R5f, R5g). An arrival that day with an
+      early check-in (R5a) cannot wait for it. An arrival on a later day always can, so if it is missing, only the order
+      among the tasks that can wait may change (R5d, R7a).
+    - This holds for a planning week that starts on Monday, and for estimates that fit between `workdayStart` and midnight.
+  - **Contradicted `from`:** a booking has `departureDate <= from`, so the export can't have been made with that date. The
+    one with the earliest departure is reported; ties by lowest `externalRef`.
+  - **Contradicted `to`:** a booking has `arrivalDate >= to`. The one with the latest arrival is reported; ties by lowest
+    `externalRef`.
+  - The four findings are independent of each other. They are **warnings**: the input is never rejected for them, and the
+    schedule does not change.
+  - **Not detected:** a `from` entered too early, a `to` entered too late, or another report type with good dates (§8).
+  Example: the week 28 Dec 2026 – 3 Jan 2027 needs `from` = 27 Dec or earlier and `to` = 5 Jan or later. With `from` =
+  28 Dec, the departures on Mon 28 Dec are missing (with 30 Dec, those on 28, 29 and 30 Dec). With `to` = 4 Jan, the
+  arrivals on Mon 4 Jan are missing.
 
 ---
 
@@ -546,6 +570,9 @@ For any randomly generated week of bookings and availability, the generated sche
     `needsReserveCall` (R10b).
 27. Within one R5d group on a day, a task that got a housekeeper never comes after one that did not, in R5d order
     (R5d, R9a, R10b).
+28. If the planning week starts on Monday, the bookings listed by an export from week start − 1 to week start + 8 are
+    enough (R17): compared with all bookings, they give the same tasks (cottage and departure date), the same shortfall,
+    and the same `plannedDate` for every task whose next arrival is on or before week start + 7.
 
 ---
 
@@ -587,6 +614,18 @@ Open: none for v1.
 
 Booking data is imported from the RezLynx **Guest List** report, exported to CSV.
 Sample (anonymised): `tests/fixtures/rezlynx-guest-list.sample.csv`.
+
+Which report to export (verified in RezLynx, 2026-12-26):
+
+- **Residents + Predicted.** It lists every booking with at least one night in the range: arrival before the "to" date and
+  departure after the "from" date. Guests already in house at the start are listed. A guest leaving on "from" and a guest
+  arriving on "to" are not.
+- Not **Arrivals**: it lists only guests who arrive in the range. Guests already in house are missing, and so are their
+  departures. For the week of 28 Dec 2026 it showed no departures on the Monday; Residents showed six.
+- Not **Actual**: it lists bookings by status, including stays from weeks ago that were never checked out.
+- The Residents CSV has the same 21-column header as the one below.
+- For a planning week from Monday to Sunday: "from" = the Sunday before the week or earlier, "to" = the Tuesday after the
+  week or later (R17). Two weeks are recommended.
 
 | CSV column | Domain field | Notes |
 |---|---|---|
@@ -636,13 +675,15 @@ Rules for the importer:
 - Re-importing compares bookings by `BookRef` and never touches manager overrides (R16).
 - The report has no status column: a cancelled booking is missing from the next export (verified, ADR 0007). R16 decides
   when a missing booking counts as cancelled.
-- **Export range (R5):** the export must cover at least the planning week plus the following days up to the next arrivals.
-  If it ends too early, tasks silently get no deadline and are never flagged tight.
+- **Export range:** the file does not state the dates it was exported with, so the manager enters them. R17 says when they
+  are too tight for the week, or contradicted by the file.
 
 Backlog:
 
-- [ ] Importer must **warn** when the export's date range ends before planning-week end + 7 days (R5 input coverage) —
-      TURN-16, after the MVP. Judged by the latest arrival alone, it would also fire in every quiet week.
+- [ ] Carried-over tasks (R5g) keep the deadline from the export they were planned with. When carry-over is stored,
+      recalculate it from the newest import, or an arrival that is only in the new export is missed — TURN-10.
+- [ ] Check in RezLynx on Residents + Predicted, before imports are stored (TURN-10): does a cancelled booking disappear,
+      and is a guest who has already checked out still listed? If not, an export made during the week misses finished stays.
 - [ ] Adapter/API **reports orphan overrides** (R5a): an override whose booking is unknown, cancelled or produces no task
       — e.g. after a re-import changed or removed the booking — is shown to the manager instead of being ignored silently.
 - [ ] API **warns** when a `LATE_CHECKOUT` is earlier than the booking/default checkout, or an `EARLY_CHECKIN` is later
