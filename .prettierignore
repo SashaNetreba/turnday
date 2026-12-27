@@ -6,6 +6,8 @@ test-results
 pnpm-lock.yaml
 # keep the RezLynx sample byte-exact (BOM, trailing commas)
 tests/fixtures
+# files exported from the design tool, kept as they are (docs/design/README.md)
+docs/design/mockups
 # hand-written docs and Claude Code config are not auto-formatted
 *.md
 .claude

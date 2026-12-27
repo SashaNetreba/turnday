@@ -17,7 +17,7 @@ Which tests cover which rule is listed in the generated [traceability matrix](tr
 | Mutation | Tests actually fail when domain code is changed — no vacuous passes | Stryker (ADR 0002) | planned | — |
 | Integration | Adapters work against real input and infrastructure: RezLynx CSV importer on `tests/fixtures/*.sample.csv` (exists); Prisma on PostgreSQL (planned, TURN-10) | Vitest; Testcontainers with TURN-10 | partly | `pnpm test` |
 | API | REST endpoints validate input, call the domain and map errors (`POST /api/schedule`) | Supertest on the Nest testing module, no Docker; Testcontainers with TURN-10 | exists | `pnpm test:api` |
-| E2E | The manager page works end to end in a browser against the built API (upload → schedule table); housekeeper PWA later | Playwright, Chromium only | exists | `pnpm test:e2e` |
+| E2E | The manager page works end to end in a browser against the built API (upload → week grid), and its texts have enough contrast (WCAG AA); housekeeper PWA later | Playwright, Chromium only | exists | `pnpm test:e2e` |
 | Manual / UAT | The schedule makes sense to a manager for a real-looking week; start/stop works on a phone | Exploratory session with the anonymised sample week | planned | — |
 
 `pnpm verify` (lint + typecheck + arch + unit/property tests) runs in CI on every push and pull request.
@@ -30,6 +30,16 @@ credit nothing. The API-only policy (Monday week start, ADR 0006) is covered the
 without a rule ID (domain-model §8) are covered there and in the importer's tests; the matrix lists the importer's tests
 without an ID under "Tests without a rule or invariant". The findings of R17 are tested in the domain; their messages, their
 place before the other warnings and the two required export dates are tested at the API and E2E levels.
+
+How the E2E tests check the page's design (`tests/e2e`):
+
+- **By role and text, as a screen reader finds it.** A clean is found by its row header (housekeeper) and column header (day)
+  with `gridCell` in `week-grid.ts`, so these tests also need the grid to stay a real table.
+- **No colour values in a test.** The contrast test (`contrast.ts`) calculates each text's ratio from the computed colours: at
+  least 4.5, and 3 for the borders of input fields. The alert test reads the design tokens at run time.
+- **A made-up API answer for what the real API can't return yet** (`made-up-schedule.ts`): tight and at-risk cleans, and all
+  shortfall reasons. It is typed with the domain's types, so `pnpm typecheck` fails when the domain gets a new reason and it
+  has no example here or no sentence on the page. Its shift limit is 5, not R9a's 6, so a number written into the page shows.
 
 ## Secrets and guest data
 

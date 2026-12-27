@@ -39,6 +39,7 @@ export {
   lastDayOf,
   type PlanningWeek,
 } from './time/planning-week.js';
+export { MAX_SHIFTS } from './assign/even-distribution.js';
 export {
   scheduleWeek,
   type Assignment,

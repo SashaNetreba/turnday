@@ -1,21 +1,14 @@
-import type { Assignment, CleaningTask, Shortfall, WeekSchedule } from '@turnday/domain';
-import { useState, type CSSProperties, type SubmitEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 
-/** What `POST /api/schedule` returns: the schedule and what the manager should know about the import. */
-type ScheduleResponse = WeekSchedule & { readonly importWarnings: readonly ImportWarning[] };
-/** The part of an import warning this page shows. */
-interface ImportWarning {
-  readonly level: 'WARNING' | 'NOTE';
-  readonly message: string;
-  /** Only on a warning about a booking without a cottage (R29). */
-  readonly booking?: BookingWithoutCottage;
-}
-interface BookingWithoutCottage {
-  readonly externalRef: string;
-  readonly arrivalDate: string;
-  readonly departureDate: string;
-  readonly roomType: string;
-}
+import { Alert } from './components/Alert';
+import { Button } from './components/Button';
+import { Card } from './components/Card';
+import { Field } from './components/Field';
+import { PageShell } from './components/PageShell';
+import { dayLabel, rangeLabel } from './schedule/labels';
+import type { BookingWithoutCottage, ImportWarning, ScheduleResponse } from './schedule/response';
+import { CarriedOverPanel, ShortfallPanel } from './schedule/SchedulePanels';
+import { WeekGrid } from './schedule/WeekGrid';
 
 /** One page (ADR 0006): upload the RezLynx export, pick the week, see the schedule. No domain logic here (ADR 0001). */
 export function App() {
@@ -40,62 +33,79 @@ export function App() {
   }
 
   return (
-    <main>
-      <h1>Turnday — weekly cleaning schedule</h1>
-      <form onSubmit={(e) => void submit(e)}>
-        <label>
-          RezLynx Guest List CSV <input type="file" name="file" accept=".csv,text/csv" required />
-        </label>
-        <label>
-          Export from{' '}
-          <input type="date" name="exportFrom" aria-describedby="export-hint" required />
-        </label>
-        <label>
-          Export to <input type="date" name="exportTo" aria-describedby="export-hint" required />
-        </label>
-        <p id="export-hint">The dates you chose in RezLynx (Residents, Predicted)</p>
-        <label>
-          Week starting (Monday) <input type="date" name="weekStart" required />
-        </label>
-        <button type="submit" disabled={busy}>
-          Show schedule
-        </button>
-      </form>
-      {error !== undefined && <p role="alert">{error}</p>}
+    <PageShell>
+      <h1>{pageTitle(schedule)}</h1>
+      <Card>
+        <form className="upload-form" onSubmit={(e) => void submit(e)}>
+          <Field
+            label="RezLynx Guest List CSV"
+            type="file"
+            name="file"
+            accept=".csv,text/csv"
+            required
+          />
+          <div className="upload-export">
+            <Field
+              label="Export from"
+              type="date"
+              name="exportFrom"
+              aria-describedby="export-hint"
+              required
+            />
+            <Field
+              label="Export to"
+              type="date"
+              name="exportTo"
+              aria-describedby="export-hint"
+              required
+            />
+            <p id="export-hint">The dates you chose in RezLynx (Residents, Predicted)</p>
+          </div>
+          <Field label="Week starting (Monday)" type="date" name="weekStart" required />
+          <Button type="submit" disabled={busy}>
+            Show schedule
+          </Button>
+        </form>
+      </Card>
+      {error !== undefined && (
+        <Alert kind="danger">
+          <p>{error}</p>
+        </Alert>
+      )}
       {schedule !== undefined && (
         <>
           <NoCottageAlert
             bookings={schedule.importWarnings.flatMap((w) => (w.booking ? [w.booking] : []))}
           />
-          <Messages title="Import warnings" level="WARNING" from={schedule.importWarnings} />
-          <Messages title="Import notes" level="NOTE" from={schedule.importWarnings} />
-          <Schedule schedule={schedule} />
+          <Messages
+            title="Import warnings"
+            level="WARNING"
+            kind="warning"
+            from={schedule.importWarnings}
+          />
+          <Messages title="Import notes" level="NOTE" kind="info" from={schedule.importWarnings} />
+          <div className="schedule">
+            <WeekGrid schedule={schedule} />
+            <div className="schedule-panels">
+              <ShortfallPanel shortfall={schedule.shortfall} maxShifts={schedule.maxShifts} />
+              <CarriedOverPanel tasks={schedule.carriedOver} />
+            </div>
+          </div>
         </>
       )}
-    </main>
+    </PageShell>
   );
 }
-
-/** Dark red on pale red. The heading says what is wrong in words, so nothing depends on the colour. */
-const ALERT_STYLE: CSSProperties = {
-  border: '4px solid #b00020',
-  background: '#fdecea',
-  color: '#7a0012',
-  fontSize: '1.25rem',
-  padding: '0 1rem',
-  margin: '1rem 0',
-};
 
 /** R29: bookings without a cottage, above everything else; nothing at all when there are none. */
 function NoCottageAlert({ bookings }: { bookings: readonly BookingWithoutCottage[] }) {
   if (bookings.length === 0) return null;
+  const title =
+    bookings.length === 1
+      ? '1 booking has no cottage'
+      : `${String(bookings.length)} bookings have no cottage`;
   return (
-    <section role="alert" style={ALERT_STYLE}>
-      <h2>
-        {bookings.length === 1
-          ? '1 booking has no cottage'
-          : `${String(bookings.length)} bookings have no cottage`}
-      </h2>
+    <Alert kind="danger" title={title} large>
       <ul>
         {bookings.map((b) => (
           <li key={b.externalRef}>
@@ -108,7 +118,7 @@ function NoCottageAlert({ bookings }: { bookings: readonly BookingWithoutCottage
         Their cleaning is not in this schedule, and a cottage one of these guests will arrive in may
         be cleaned too late. Allocate a cottage in RezLynx and import again.
       </p>
-    </section>
+    </Alert>
   );
 }
 
@@ -116,10 +126,12 @@ function NoCottageAlert({ bookings }: { bookings: readonly BookingWithoutCottage
 function Messages({
   title,
   level,
+  kind,
   from,
 }: {
   title: string;
   level: ImportWarning['level'];
+  kind: 'warning' | 'info';
   from: readonly ImportWarning[];
 }) {
   const messages = from
@@ -127,107 +139,20 @@ function Messages({
     .map((w) => w.message);
   if (messages.length === 0) return null;
   return (
-    <section>
-      <h2>{title}</h2>
+    <Alert kind={kind} title={title}>
       <ul aria-label={title}>
         {messages.map((message) => (
           <li key={message}>{message}</li>
         ))}
       </ul>
-    </section>
+    </Alert>
   );
 }
 
-function Schedule({ schedule }: { schedule: WeekSchedule }) {
-  return (
-    <>
-      <table>
-        <caption>Assignments</caption>
-        <thead>
-          <tr>
-            <th scope="col">Date</th>
-            <th scope="col">Cottage</th>
-            <th scope="col">Type</th>
-            <th scope="col">Housekeeper</th>
-            <th scope="col">Notes</th>
-          </tr>
-        </thead>
-        <tbody>
-          {schedule.assignments.map((a) => (
-            <tr key={taskKey(a.task)}>
-              <td>{dayLabel(a.task.plannedDate)}</td>
-              <td>{a.task.cottageNumber}</td>
-              <td>{a.task.cottageType}</td>
-              <td>{a.housekeeperIds.join(', ')}</td>
-              <td>{notes(a)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-
-      <table>
-        <caption>Carried over to next week</caption>
-        <thead>
-          <tr>
-            <th scope="col">Cottage</th>
-            <th scope="col">Planned for</th>
-          </tr>
-        </thead>
-        <tbody>
-          {schedule.carriedOver.map((t) => (
-            <tr key={taskKey(t)}>
-              <td>{t.cottageNumber}</td>
-              <td>{dayLabel(t.plannedDate)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-
-      <table>
-        <caption>Shortfall</caption>
-        <thead>
-          <tr>
-            <th scope="col">Cottage</th>
-            <th scope="col">Departure</th>
-            <th scope="col">Reason</th>
-          </tr>
-        </thead>
-        <tbody>
-          {schedule.shortfall.map((s: Shortfall) => (
-            <tr key={taskKey(s.task)}>
-              <td>{s.task.cottageNumber}</td>
-              <td>{dayLabel(s.task.departureDate)}</td>
-              <td>{s.reason}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </>
-  );
-}
-
-const taskKey = (t: CleaningTask): string => `${String(t.cottageNumber)}@${t.departureDate}`;
-
-/** The task's flags as the API returns them — display only, nothing is computed here. */
-function notes(a: Assignment): string {
-  return [
-    a.task.deferred && 'deferred',
-    a.task.tight && 'tight',
-    a.task.atRisk && 'at risk',
-    a.needsReserveCall && 'reserve call',
-  ]
-    .filter((n) => n !== false)
-    .join(', ');
-}
-
-/** `2026-11-13` → `Fri 13 Nov`. A calendar date: formatted in UTC so the browser's zone can't shift the day. */
-function dayLabel(date: string): string {
-  return new Intl.DateTimeFormat('en-GB', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    timeZone: 'UTC',
-  })
-    .format(new Date(`${date}T00:00:00Z`))
-    .replace(',', '');
+/** Names the week once there is a schedule. */
+function pageTitle(schedule: ScheduleResponse | undefined): string {
+  const first = schedule?.days.at(0);
+  const last = schedule?.days.at(-1);
+  if (first === undefined || last === undefined) return 'Weekly cleaning schedule';
+  return `Week of ${rangeLabel(first.date, last.date)}`;
 }

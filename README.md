@@ -3,15 +3,16 @@
 Housekeeping scheduler and time tracker for small cottage resorts — built as a portfolio project
 around a clean, test-first architecture.
 
-> Status: early development — domain logic plus a walking skeleton (CSV upload → schedule table), no database yet.
+> Status: early development — domain logic plus a walking skeleton (CSV upload → week grid), no database yet.
 
 ## What it does
 
 Built:
 
-- Upload a RezLynx Guest List CSV export on a web page, enter the export's dates, pick a week (Monday), and see the schedule
-  as a table: date, cottage, housekeeper(s), flags, plus shortfalls. Staff and cottages come from a fixed seed for now
-  (ADR 0006).
+- Upload a RezLynx Guest List CSV export on a web page, enter the export's dates, pick a week (Monday), and see the week
+  as a grid: housekeepers in rows, days in columns, each clean with its cottage, time window and flags. Every day says how
+  many of its cleans are covered. Shortfalls (with the reason) and cleans carried over to next week are in the grid and in
+  panels beside it. Staff and cottages come from a fixed seed for now (ADR 0006).
 - Shows a red alert above everything else when bookings have no cottage in RezLynx yet: they are not planned, and one of them
   no longer stops the import (R29).
 - Shows import warnings above the schedule: export dates that are too tight for the week or don't match the file (R17), a
@@ -70,7 +71,7 @@ pnpm test:e2e:ui                          # the same in Playwright's UI mode
 ```
 apps/
   api/                 NestJS REST API: POST /api/schedule (CSV, export dates, week start), seed staff/cottages (ADR 0006)
-  web/                 React + Vite manager page: upload, week picker, schedule table
+  web/                 React + Vite manager page: upload, week picker, week grid; one stylesheet with design tokens (ADR 0008)
 packages/
   domain/              pure TypeScript business logic, no framework, no I/O
     src/
@@ -103,6 +104,7 @@ Domain folders depend one way: `time ← tasks, staff ← plan ← assign` (a st
 
 - [Domain model and business rules](docs/domain-model.md)
 - [Test strategy](docs/test-strategy.md) and the generated [traceability matrix](docs/traceability.md) (rule → tests)
+- [Design mockups](docs/design/README.md), and where the app differs from them on purpose
 - Architecture decisions:
   - [0001 — Hexagonal architecture with a pure domain package](docs/adr/0001-hexagonal-architecture.md)
   - [0002 — TypeScript end to end, Vitest + Playwright](docs/adr/0002-typescript-and-test-stack.md)
@@ -111,6 +113,7 @@ Domain folders depend one way: `time ← tasks, staff ← plan ← assign` (a st
   - [0005 — Domain folders by pipeline step, tests outside src, adapters as packages](docs/adr/0005-domain-folder-layout.md)
   - [0006 — Walking skeleton: CSV upload API without a database](docs/adr/0006-walking-skeleton-csv-upload-api.md)
   - [0007 — BookRef identifies a booking across imports](docs/adr/0007-bookref-identifies-a-booking.md)
+  - [0008 — Plain CSS with design tokens, and self-hosted Inter](docs/adr/0008-plain-css-tokens-and-self-hosted-inter.md)
 
 ## How this was built
 
