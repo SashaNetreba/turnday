@@ -1,0 +1,147 @@
+/* The one stylesheet of the web app (ADR 0008), linked from index.html. Values come from docs/design/mockups/manager-week-v2.html. */
+
+/* Inter, served from our own site. The browser fetches only the character sets the page uses. */
+@import '@fontsource-variable/inter/index.css';
+
+/* ---------- Tokens: use these below, never a colour or a size of your own ---------- */
+
+:root {
+  /* Surfaces */
+  --color-canvas: #f4f5f7;
+  --color-surface: #ffffff;
+  --color-subtle: #f8f9fb;
+
+  /* Text */
+  --color-text: #14161a;
+  --color-text-secondary: #3e4450;
+  --color-text-muted: #555c69;
+
+  /* Black areas: header, code and 7th-shift badges */
+  --color-ink: #14161a;
+  --color-on-ink: #ffffff;
+  --color-on-ink-muted: #b8bdc7;
+
+  /* Borders. Only the field border has to be seen to use the page (WCAG AA: 3:1), so it is darker than the mockup's. */
+  --color-border: #dde1e7;
+  --color-border-row: #eceef2;
+  --color-border-strong: #c9ced6;
+  --color-border-field: #7a8290;
+
+  /* Roles: text, fill (-bg), and a stronger tone for borders and filled badges */
+  --color-accent: #1f4fb8;
+  --color-accent-hover: #143a8a;
+  --color-accent-bg: #eef3fd;
+  --color-on-accent: #ffffff;
+
+  --color-danger: #a11b1b;
+  --color-danger-strong: #b42318;
+  --color-danger-bg: #fdecec;
+  --color-on-danger: #ffffff;
+
+  --color-warning: #8a4b00;
+  --color-warning-border: #f2c97d;
+  --color-warning-bg: #fff7e6;
+  --color-warning-badge: #ffe7b8;
+
+  --color-success: #0b5a31;
+  --color-success-strong: #0b6b3a;
+  --color-on-success: #ffffff;
+
+  --color-reserve: #4b2fa6;
+  --color-reserve-border: #7a5af8;
+  --color-reserve-bg: #f4f0ff;
+
+  /* Type. The name is the size in px at the browser's default; rem follows the reader's own setting. */
+  --font-sans: 'Inter Variable', system-ui, sans-serif;
+  --font-mono: ui-monospace, Menlo, monospace;
+  --text-11: 0.6875rem;
+  --text-12: 0.75rem;
+  --text-13: 0.8125rem;
+  --text-14: 0.875rem;
+  --text-15: 0.9375rem;
+  --text-17: 1.0625rem;
+  --text-18: 1.125rem;
+  --text-20: 1.25rem;
+  --text-26: 1.625rem;
+  --text-28: 1.75rem;
+  --weight-regular: 400;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+  --weight-heavy: 800;
+
+  /* Spacing, named by px */
+  --space-4: 4px;
+  --space-6: 6px;
+  --space-8: 8px;
+  --space-10: 10px;
+  --space-12: 12px;
+  --space-14: 14px;
+  --space-16: 16px;
+  --space-20: 20px;
+  --space-24: 24px;
+  --space-32: 32px;
+  --space-40: 40px;
+
+  /* Corners */
+  --radius-badge: 4px;
+  --radius-control: 8px;
+  --radius-card: 10px;
+  --radius-panel: 12px;
+}
+
+/* ---------- Base elements ---------- */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--color-canvas);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: var(--text-14);
+  line-height: 1.4;
+}
+
+h1 {
+  margin: 0;
+  font-size: var(--text-26);
+  font-weight: var(--weight-heavy);
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+h2 {
+  margin: 0;
+  font-size: var(--text-17);
+  font-weight: var(--weight-heavy);
+  line-height: 1.3;
+}
+
+a {
+  color: var(--color-accent);
+}
+
+a:hover {
+  color: var(--color-accent-hover);
+}
+
+button,
+input {
+  font: inherit;
+}
+
+th {
+  color: var(--color-text-muted);
+  font-size: var(--text-12);
+  font-weight: var(--weight-bold);
+  text-align: left;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}

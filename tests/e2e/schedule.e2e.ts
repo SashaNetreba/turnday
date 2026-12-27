@@ -1,37 +1,10 @@
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 
-const fixture = (name: string): string =>
-  fileURLToPath(new URL(`../fixtures/${name}`, import.meta.url));
-const sample = fixture('rezlynx-guest-list.sample.csv');
-const busy = fixture('rezlynx-guest-list-busy.sample.csv');
+import { busy, fixture, noCottage, sample, showSchedule } from './show-schedule.js';
 
 const quietWeekend = fixture('rezlynx-guest-list-quiet-weekend.sample.csv');
-/** Cottage 3, two bookings without a cottage, and one in the unknown cottage 13. */
-const noCottage = fixture('rezlynx-guest-list-no-cottage.sample.csv');
-
-const plusDays = (date: string, days: number): string =>
-  new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
-
-/**
- * The manager's steps: open the page, upload the export, enter its dates, pick the week, ask for the schedule. By default
- * the export follows the README recipe: from the Sunday before the week, two weeks long.
- */
-async function showSchedule(
-  page: Page,
-  weekStart: string,
-  csv: string | { name: string; mimeType: string; buffer: Buffer } = sample,
-  { from = plusDays(weekStart, -1), to = plusDays(weekStart, 14) } = {},
-): Promise<void> {
-  await page.goto('/');
-  await page.getByLabel('RezLynx Guest List CSV').setInputFiles(csv);
-  await page.getByLabel('Export from').fill(from);
-  await page.getByLabel('Export to').fill(to);
-  await page.getByLabel('Week starting (Monday)').fill(weekStart);
-  await page.getByRole('button', { name: 'Show schedule' }).click();
-}
 
 test('the manager uploads the sample week of Mon 9 Nov 2026 and sees who cleans what, and what is carried over', async ({
   page,
