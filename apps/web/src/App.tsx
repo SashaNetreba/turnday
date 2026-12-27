@@ -1,5 +1,5 @@
 import type { Assignment, CleaningTask, Shortfall, WeekSchedule } from '@turnday/domain';
-import { useState, type SubmitEvent } from 'react';
+import { useState, type CSSProperties, type SubmitEvent } from 'react';
 
 /** What `POST /api/schedule` returns: the schedule and what the manager should know about the import. */
 type ScheduleResponse = WeekSchedule & { readonly importWarnings: readonly ImportWarning[] };
@@ -7,6 +7,14 @@ type ScheduleResponse = WeekSchedule & { readonly importWarnings: readonly Impor
 interface ImportWarning {
   readonly level: 'WARNING' | 'NOTE';
   readonly message: string;
+  /** Only on a warning about a booking without a cottage (R29). */
+  readonly booking?: BookingWithoutCottage;
+}
+interface BookingWithoutCottage {
+  readonly externalRef: string;
+  readonly arrivalDate: string;
+  readonly departureDate: string;
+  readonly roomType: string;
 }
 
 /** One page (ADR 0006): upload the RezLynx export, pick the week, see the schedule. No domain logic here (ADR 0001). */
@@ -56,6 +64,9 @@ export function App() {
       {error !== undefined && <p role="alert">{error}</p>}
       {schedule !== undefined && (
         <>
+          <NoCottageAlert
+            bookings={schedule.importWarnings.flatMap((w) => (w.booking ? [w.booking] : []))}
+          />
           <Messages title="Import warnings" level="WARNING" from={schedule.importWarnings} />
           <Messages title="Import notes" level="NOTE" from={schedule.importWarnings} />
           <Schedule schedule={schedule} />
@@ -65,7 +76,43 @@ export function App() {
   );
 }
 
-/** The import messages of one level; nothing at all when there are none. */
+/** Dark red on pale red. The heading says what is wrong in words, so nothing depends on the colour. */
+const ALERT_STYLE: CSSProperties = {
+  border: '4px solid #b00020',
+  background: '#fdecea',
+  color: '#7a0012',
+  fontSize: '1.25rem',
+  padding: '0 1rem',
+  margin: '1rem 0',
+};
+
+/** R29: bookings without a cottage, above everything else; nothing at all when there are none. */
+function NoCottageAlert({ bookings }: { bookings: readonly BookingWithoutCottage[] }) {
+  if (bookings.length === 0) return null;
+  return (
+    <section role="alert" style={ALERT_STYLE}>
+      <h2>
+        {bookings.length === 1
+          ? '1 booking has no cottage'
+          : `${String(bookings.length)} bookings have no cottage`}
+      </h2>
+      <ul>
+        {bookings.map((b) => (
+          <li key={b.externalRef}>
+            {b.externalRef}: {dayLabel(b.arrivalDate)} – {dayLabel(b.departureDate)}
+            {b.roomType !== '' && `, ${b.roomType}`}
+          </li>
+        ))}
+      </ul>
+      <p>
+        Their cleaning is not in this schedule, and a cottage one of these guests will arrive in may
+        be cleaned too late. Allocate a cottage in RezLynx and import again.
+      </p>
+    </section>
+  );
+}
+
+/** The import messages of one level, without those in the alert; nothing at all when there are none. */
 function Messages({
   title,
   level,
@@ -75,7 +122,9 @@ function Messages({
   level: ImportWarning['level'];
   from: readonly ImportWarning[];
 }) {
-  const messages = from.filter((w) => w.level === level).map((w) => w.message);
+  const messages = from
+    .filter((w) => w.level === level && w.booking === undefined)
+    .map((w) => w.message);
   if (messages.length === 0) return null;
   return (
     <section>
