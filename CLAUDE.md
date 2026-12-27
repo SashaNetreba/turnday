@@ -6,11 +6,12 @@ The domain rules are in `docs/domain-model.md` — read it before changing anyth
 
 ## Architecture (hexagonal / ports & adapters)
 
-Layout (ADR 0005, 0006). Built today: the domain, the RezLynx CSV importer, and a walking skeleton (CSV upload → schedule
-table) in `apps/api` + `apps/web` with a fixed seed instead of a database.
+Layout (ADR 0005, 0006). Built today: the domain, the RezLynx CSV importer, and a walking skeleton (CSV upload → week
+grid) in `apps/api` + `apps/web` with a fixed seed instead of a database.
 
 ```
-apps/web          React + Vite manager page (upload CSV, pick a week, schedule table); housekeeper PWA later
+apps/web          React + Vite manager page (upload CSV, pick a week, week grid); housekeeper PWA later
+  src/{components,schedule}/, src/styles.css   base components, the week grid and panels, the one stylesheet (ADR 0008)
 apps/api          NestJS REST API — thin: validates input, calls the domain, maps errors; seed in src/seed.ts until TURN-10
 packages/domain   pure TypeScript business logic — NO framework, NO I/O, NO Date.now()
   src/{time,tasks,staff,plan,assign}/   pipeline steps; src/index.ts is the only public entry point
@@ -28,7 +29,20 @@ Hard rules:
 - The domain talks to the outside world only through **ports** (interfaces) defined in `packages/domain`. Adapters implement them.
 - Time is passed in, never read from the system inside the domain. A `Clock` port is planned; it comes with the
   API/adapters. Store UTC, display Europe/London.
-- Every business rule in `docs/domain-model.md` has an ID (R1, R5c…). Tests reference that ID in their name.
+- `apps/web` imports only types from `@turnday/domain` (`pnpm arch`, rule `web-types-only-from-domain`). A value the page needs,
+  such as the shift limit (R9a), comes in the API's answer.
+- Every business rule in `docs/domain-model.md` has an ID (R1, R5c…). Domain and importer tests reference that ID in their
+  name; API and E2E test titles carry no IDs (`docs/test-strategy.md`).
+
+## Design (web page)
+
+- The reference is `docs/design/mockups/manager-week-v2.png`. `docs/design/README.md` lists where the app differs on purpose:
+  update that list in the same commit as the change.
+- Plain CSS in `apps/web/src/styles.css`: use its tokens, no colour or font size of your own, no inline styles, no CSS
+  framework (ADR 0008). Use the components in `apps/web/src/components` before writing a new one.
+- Text needs a contrast of 4.5, input borders 3 (WCAG AA). `tests/e2e/design.e2e.ts` checks the page states listed there: add a
+  state when you add a new kind of cell, badge or message.
+- Show a visual change as screenshots next to the mockup before asking to commit. Invented fixtures only.
 
 ## Commands
 
