@@ -202,3 +202,168 @@ th {
   margin: 0 auto;
   padding: var(--space-24) var(--space-32) var(--space-40);
 }
+
+/* ---------- Button ---------- */
+
+.button {
+  height: 40px;
+  padding: 0 var(--space-16);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.button--primary {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.button--primary:hover {
+  background: var(--color-accent-hover);
+}
+
+.button--secondary {
+  border-color: var(--color-border-strong);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.button--secondary:hover {
+  background: var(--color-subtle);
+}
+
+.button:disabled {
+  border-color: var(--color-border-strong);
+  background: var(--color-border-row);
+  color: var(--color-text-muted);
+  cursor: default;
+}
+
+/* ---------- Field ---------- */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.field-label {
+  color: var(--color-text-secondary);
+  font-size: var(--text-13);
+  font-weight: var(--weight-semibold);
+  line-height: 18px;
+}
+
+.field-input {
+  height: 40px;
+  padding: 0 var(--space-12);
+  border: 1px solid var(--color-border-field);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.field-input[type='file'] {
+  padding: var(--space-6);
+  cursor: pointer;
+}
+
+.field-input::file-selector-button {
+  height: 26px;
+  margin-right: var(--space-10);
+  padding: 0 var(--space-10);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-badge);
+  background: var(--color-subtle);
+  color: var(--color-text);
+  font: inherit;
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+/* ---------- Card ---------- */
+
+.card {
+  padding: var(--space-16);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+}
+
+/* ---------- Alert ---------- */
+
+.alert {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-14) var(--space-16);
+  border: 1px solid;
+  border-radius: var(--radius-card);
+}
+
+.alert p,
+.alert ul {
+  margin: 0;
+}
+
+.alert ul {
+  padding-left: var(--space-20);
+}
+
+.alert--danger {
+  border-color: var(--color-danger-strong);
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
+}
+
+.alert--warning {
+  border-color: var(--color-warning-border);
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+}
+
+.alert--info {
+  border-color: var(--color-accent);
+  background: var(--color-accent-bg);
+  color: var(--color-accent);
+}
+
+.alert--large {
+  border-width: 4px;
+  font-size: var(--text-20);
+}
+
+.alert--large h2 {
+  font-size: var(--text-26);
+}
+
+/* ---------- Schedule page ---------- */
+
+.upload-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-16) var(--space-20);
+}
+
+/* The two export dates and the hint that belongs to both. */
+.upload-export {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6) var(--space-12);
+}
+
+/* A row of its own, as wide as the two fields: width 0 keeps the text from making the group wider. */
+.upload-export p {
+  width: 0;
+  min-width: 100%;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-12);
+}
+
+/* Level with the inputs: below a label's height and gap. */
+.upload-form > .button {
+  margin-top: var(--space-24);
+}

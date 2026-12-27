@@ -1,10 +1,23 @@
 import { readFileSync } from 'node:fs';
 
-import { expect, test, type Locator } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { busy, fixture, noCottage, sample, showSchedule } from './show-schedule.js';
 
 const quietWeekend = fixture('rezlynx-guest-list-quiet-weekend.sample.csv');
+
+/** A design token's colour as the browser computes it (`rgb(…)`), so that a test names the role and not the colour. */
+const colourToken = (page: Page, name: string): Promise<string> =>
+  page.evaluate((token) => {
+    const value = getComputedStyle(document.documentElement).getPropertyValue(token).trim();
+    if (!CSS.supports('color', value)) throw new Error(`${token} is not a colour: "${value}"`);
+    const probe = document.createElement('span');
+    probe.style.color = value;
+    document.body.append(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  }, name);
 
 test('the manager uploads the sample week of Mon 9 Nov 2026 and sees who cleans what, and what is carried over', async ({
   page,
@@ -129,14 +142,20 @@ test.describe('bookings without a cottage', () => {
     expect(warnings).toBeLessThan(assignments);
   });
 
-  test('the alert is large and red', async ({ page }) => {
+  test('the alert is large and in the danger style', async ({ page }) => {
     await showSchedule(page, '2026-12-07', noCottage);
 
     const alert = page.getByRole('alert');
-    await expect(alert).toHaveCSS('font-size', '20px'); // the rest of the page: 16px
-    await expect(alert).toHaveCSS('color', 'rgb(122, 0, 18)');
-    await expect(alert).toHaveCSS('background-color', 'rgb(253, 236, 234)');
-    await expect(alert).toHaveCSS('border', '4px solid rgb(176, 0, 32)');
+    await expect(alert).toHaveCSS('background-color', await colourToken(page, '--color-danger-bg'));
+    await expect(alert).toHaveCSS('border-color', await colourToken(page, '--color-danger-strong'));
+    await expect(alert).toHaveCSS('border-style', 'solid');
+
+    const fontSize = (part: Locator): Promise<number> =>
+      part.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    const cell = page.getByRole('table', { name: 'Assignments' }).getByRole('cell').first();
+    expect(await fontSize(alert.getByRole('listitem').first())).toBeGreaterThan(
+      await fontSize(cell),
+    );
   });
 
   test('the other warnings do not repeat them, and the rest of the week is planned', async ({

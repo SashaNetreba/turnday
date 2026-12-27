@@ -1,6 +1,10 @@
 import type { Assignment, CleaningTask, Shortfall, WeekSchedule } from '@turnday/domain';
-import { useState, type CSSProperties, type SubmitEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 
+import { Alert } from './components/Alert';
+import { Button } from './components/Button';
+import { Card } from './components/Card';
+import { Field } from './components/Field';
 import { PageShell } from './components/PageShell';
 
 /** What `POST /api/schedule` returns: the schedule and what the manager should know about the import. */
@@ -44,33 +48,55 @@ export function App() {
   return (
     <PageShell>
       <h1>Weekly cleaning schedule</h1>
-      <form onSubmit={(e) => void submit(e)}>
-        <label>
-          RezLynx Guest List CSV <input type="file" name="file" accept=".csv,text/csv" required />
-        </label>
-        <label>
-          Export from{' '}
-          <input type="date" name="exportFrom" aria-describedby="export-hint" required />
-        </label>
-        <label>
-          Export to <input type="date" name="exportTo" aria-describedby="export-hint" required />
-        </label>
-        <p id="export-hint">The dates you chose in RezLynx (Residents, Predicted)</p>
-        <label>
-          Week starting (Monday) <input type="date" name="weekStart" required />
-        </label>
-        <button type="submit" disabled={busy}>
-          Show schedule
-        </button>
-      </form>
-      {error !== undefined && <p role="alert">{error}</p>}
+      <Card>
+        <form className="upload-form" onSubmit={(e) => void submit(e)}>
+          <Field
+            label="RezLynx Guest List CSV"
+            type="file"
+            name="file"
+            accept=".csv,text/csv"
+            required
+          />
+          <div className="upload-export">
+            <Field
+              label="Export from"
+              type="date"
+              name="exportFrom"
+              aria-describedby="export-hint"
+              required
+            />
+            <Field
+              label="Export to"
+              type="date"
+              name="exportTo"
+              aria-describedby="export-hint"
+              required
+            />
+            <p id="export-hint">The dates you chose in RezLynx (Residents, Predicted)</p>
+          </div>
+          <Field label="Week starting (Monday)" type="date" name="weekStart" required />
+          <Button type="submit" disabled={busy}>
+            Show schedule
+          </Button>
+        </form>
+      </Card>
+      {error !== undefined && (
+        <Alert kind="danger">
+          <p>{error}</p>
+        </Alert>
+      )}
       {schedule !== undefined && (
         <>
           <NoCottageAlert
             bookings={schedule.importWarnings.flatMap((w) => (w.booking ? [w.booking] : []))}
           />
-          <Messages title="Import warnings" level="WARNING" from={schedule.importWarnings} />
-          <Messages title="Import notes" level="NOTE" from={schedule.importWarnings} />
+          <Messages
+            title="Import warnings"
+            level="WARNING"
+            kind="warning"
+            from={schedule.importWarnings}
+          />
+          <Messages title="Import notes" level="NOTE" kind="info" from={schedule.importWarnings} />
           <Schedule schedule={schedule} />
         </>
       )}
@@ -78,26 +104,15 @@ export function App() {
   );
 }
 
-/** Dark red on pale red. The heading says what is wrong in words, so nothing depends on the colour. */
-const ALERT_STYLE: CSSProperties = {
-  border: '4px solid #b00020',
-  background: '#fdecea',
-  color: '#7a0012',
-  fontSize: '1.25rem',
-  padding: '0 1rem',
-  margin: '1rem 0',
-};
-
 /** R29: bookings without a cottage, above everything else; nothing at all when there are none. */
 function NoCottageAlert({ bookings }: { bookings: readonly BookingWithoutCottage[] }) {
   if (bookings.length === 0) return null;
+  const title =
+    bookings.length === 1
+      ? '1 booking has no cottage'
+      : `${String(bookings.length)} bookings have no cottage`;
   return (
-    <section role="alert" style={ALERT_STYLE}>
-      <h2>
-        {bookings.length === 1
-          ? '1 booking has no cottage'
-          : `${String(bookings.length)} bookings have no cottage`}
-      </h2>
+    <Alert kind="danger" title={title} large>
       <ul>
         {bookings.map((b) => (
           <li key={b.externalRef}>
@@ -110,7 +125,7 @@ function NoCottageAlert({ bookings }: { bookings: readonly BookingWithoutCottage
         Their cleaning is not in this schedule, and a cottage one of these guests will arrive in may
         be cleaned too late. Allocate a cottage in RezLynx and import again.
       </p>
-    </section>
+    </Alert>
   );
 }
 
@@ -118,10 +133,12 @@ function NoCottageAlert({ bookings }: { bookings: readonly BookingWithoutCottage
 function Messages({
   title,
   level,
+  kind,
   from,
 }: {
   title: string;
   level: ImportWarning['level'];
+  kind: 'warning' | 'info';
   from: readonly ImportWarning[];
 }) {
   const messages = from
@@ -129,14 +146,13 @@ function Messages({
     .map((w) => w.message);
   if (messages.length === 0) return null;
   return (
-    <section>
-      <h2>{title}</h2>
+    <Alert kind={kind} title={title}>
       <ul aria-label={title}>
         {messages.map((message) => (
           <li key={message}>{message}</li>
         ))}
       </ul>
-    </section>
+    </Alert>
   );
 }
 

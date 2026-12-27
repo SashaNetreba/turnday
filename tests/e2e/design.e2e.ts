@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { contrastProblems } from './contrast.js';
-import { busy, noCottage, showSchedule } from './show-schedule.js';
+import { busy, fixture, noCottage, showSchedule } from './show-schedule.js';
 
 test('the page is set in Inter, and nothing is loaded from another server', async ({
   page,
@@ -52,6 +52,10 @@ test.describe('every text has enough contrast to read (WCAG AA)', () => {
       await showSchedule(page, '2026-12-07', noCottage);
       await expect(page.getByRole('alert')).toBeVisible();
     },
+    'a week with import warnings and notes': async (page) => {
+      await showSchedule(page, '2026-12-07', fixture('rezlynx-guest-list-warnings.sample.csv'));
+      await expect(page.getByRole('list', { name: 'Import notes' })).toBeVisible();
+    },
     'an error': async (page) => {
       await showSchedule(page, '2026-11-13'); // a Friday
       await expect(page.getByRole('alert')).toBeVisible();
@@ -67,4 +71,29 @@ test.describe('every text has enough contrast to read (WCAG AA)', () => {
       expect(measured).toBeGreaterThan(5);
     });
   }
+
+  // Not on a page yet, so the test adds them. The first check fails if the stylesheet doesn't know the class.
+  for (const className of ['button button--secondary']) {
+    test(`"${className}", which no page uses yet`, async ({ page }) => {
+      await page.goto('/');
+      await page.getByRole('main').evaluate((main, name) => {
+        const sample = document.createElement('button');
+        sample.className = name;
+        sample.textContent = 'Sample';
+        main.append(sample);
+      }, className);
+
+      await expect(page.getByText('Sample', { exact: true })).not.toHaveCSS('border-radius', '0px');
+      expect((await contrastProblems(page)).problems).toEqual([]);
+    });
+  }
+});
+
+test('every field has a visible border, also around the file', async ({ page }) => {
+  await page.goto('/');
+
+  // How strong the border is, is part of the contrast check above; it skips a field without a border.
+  const fields = page.locator('input');
+  await expect(fields).toHaveCount(4);
+  for (const field of await fields.all()) await expect(field).toHaveCSS('border-style', 'solid');
 });
