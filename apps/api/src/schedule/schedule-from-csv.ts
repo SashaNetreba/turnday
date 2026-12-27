@@ -1,4 +1,5 @@
 import {
+  MAX_SHIFTS,
   deriveCleaningTasks,
   scheduleWeek,
   type ExportRange,
@@ -14,6 +15,8 @@ import { teamOf, type TeamMember } from './team.js';
 /** The schedule, the team it is for, and what the manager should know about the import (docs/domain-model.md §8, R17). */
 export interface ScheduleResponse extends WeekSchedule {
   readonly team: readonly TeamMember[];
+  /** R9a: the most shifts one person may have in the week. Sent because the page may import only types from the domain. */
+  readonly maxShifts: number;
   /** About the export's dates first (a whole day may be missing), then about the file. */
   readonly importWarnings: readonly (ExportRangeWarning | ImportWarning)[];
 }
@@ -35,6 +38,7 @@ export function scheduleFromCsv(
   return {
     ...scheduleWeek({ tasks, housekeepers, availability: availabilityFor(week), week, config }),
     team: teamOf(housekeepers),
+    maxShifts: MAX_SHIFTS,
     importWarnings: [...exportRangeWarnings({ bookings: exported, range, week }), ...warnings],
   };
 }

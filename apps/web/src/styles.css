@@ -26,6 +26,7 @@
   --color-border-row: #eceef2;
   --color-border-strong: #c9ced6;
   --color-border-field: #7a8290;
+  --color-border-dashed: #8a909c;
 
   /* Roles: text, fill (-bg), and a stronger tone for borders and filled badges */
   --color-accent: #1f4fb8;
@@ -36,9 +37,11 @@
   --color-danger: #a11b1b;
   --color-danger-strong: #b42318;
   --color-danger-bg: #fdecec;
+  --color-danger-row: #fff8f7;
   --color-on-danger: #ffffff;
 
   --color-warning: #8a4b00;
+  --color-warning-strong: #e0a23b;
   --color-warning-border: #f2c97d;
   --color-warning-bg: #fff7e6;
   --color-warning-badge: #ffe7b8;
@@ -54,6 +57,7 @@
   /* Type. The name is the size in px at the browser's default; rem follows the reader's own setting. */
   --font-sans: 'Inter Variable', system-ui, sans-serif;
   --font-mono: ui-monospace, Menlo, monospace;
+  --text-10: 0.625rem;
   --text-11: 0.6875rem;
   --text-12: 0.75rem;
   --text-13: 0.8125rem;
@@ -121,6 +125,13 @@ h2 {
   line-height: 1.3;
 }
 
+h3 {
+  margin: 0;
+  font-size: var(--text-15);
+  font-weight: var(--weight-bold);
+  line-height: 1.3;
+}
+
 a {
   color: var(--color-accent);
 }
@@ -144,6 +155,16 @@ th {
 :focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
+}
+
+/* For screen readers only. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* ---------- Page shell: header, menu, content ---------- */
@@ -336,6 +357,376 @@ th {
 
 .alert--large h2 {
   font-size: var(--text-26);
+}
+
+/* ---------- Badge ---------- */
+
+.badge {
+  display: inline-block;
+  padding: 1px var(--space-6);
+  border-radius: var(--radius-badge);
+  font-size: var(--text-11);
+  font-weight: var(--weight-bold);
+  line-height: 14px;
+}
+
+.badge--tight {
+  background: var(--color-warning-badge);
+  color: var(--color-warning);
+}
+
+.badge--at-risk {
+  background: var(--color-danger-strong);
+  color: var(--color-on-danger);
+}
+
+.badge--reserve {
+  background: var(--color-reserve);
+  color: var(--color-on-ink);
+}
+
+.badge--seventh {
+  background: var(--color-ink);
+  color: var(--color-on-ink);
+}
+
+.badge--neutral {
+  background: var(--color-border-row);
+  color: var(--color-text-secondary);
+}
+
+.badge--code {
+  background: var(--color-ink);
+  color: var(--color-on-ink);
+  font-family: var(--font-mono);
+  white-space: nowrap; /* a code is one word: never broken */
+}
+
+/* ---------- Week grid ---------- */
+
+.schedule {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  align-items: start;
+  gap: var(--space-20);
+}
+
+.schedule-panels {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+/* Below this width the panels go under the grid. From here to 1440px the grid scrolls in its box beside them. */
+@media (max-width: 1279px) {
+  .schedule {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.week {
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+}
+
+/* Positioned, so that the texts for screen readers scroll with the grid and don't widen the page. */
+.week-scroll {
+  position: relative;
+  overflow-x: auto;
+}
+
+.week-scroll:focus-visible {
+  outline-offset: -2px;
+}
+
+.week-grid {
+  width: 100%;
+  min-width: 1008px; /* a day is then wide enough for DEADLINE_PASSED on one line */
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+}
+
+.week-grid th:first-child {
+  width: 140px;
+}
+
+.week-grid th,
+.week-grid td {
+  padding: var(--space-8) var(--space-6);
+  border-bottom: 1px solid var(--color-border-row);
+  border-left: 1px solid var(--color-border-row);
+  vertical-align: top;
+}
+
+.week-grid tr > th:first-child {
+  padding: var(--space-10) var(--space-12);
+  border-left: 0;
+}
+
+.week-grid thead th,
+.week-grid thead td {
+  background: var(--color-subtle);
+}
+
+.week-grid thead th {
+  text-transform: uppercase;
+}
+
+.week-grid thead .week-day {
+  padding: var(--space-10) var(--space-6) 0;
+  border-bottom: 0;
+  border-left: 1px solid var(--color-border-row);
+  color: var(--color-text);
+  font-size: var(--text-14);
+  text-transform: none;
+}
+
+.week-grid .week-strip {
+  padding-top: 0;
+}
+
+.week-grid tbody th {
+  vertical-align: middle;
+}
+
+.week-name {
+  color: var(--color-text);
+  font-size: var(--text-14);
+}
+
+.week-note {
+  color: var(--color-text-muted);
+  font-size: var(--text-12);
+  font-weight: var(--weight-regular);
+}
+
+.week-empty {
+  display: block;
+  padding: var(--space-20) 0;
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
+.week-reserve th {
+  background: var(--color-reserve-bg);
+}
+
+.week-not-covered th,
+.week-not-covered td {
+  border-top: 2px solid var(--color-danger-strong);
+  background: var(--color-danger-row);
+}
+
+.week-not-covered .week-name {
+  color: var(--color-danger);
+  font-weight: var(--weight-heavy);
+}
+
+/* ---------- Day strip ---------- */
+
+.week-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+
+.chip {
+  display: inline-block;
+  min-width: 22px;
+  height: 22px;
+  border: 1.5px solid var(--color-ink);
+  border-radius: var(--radius-badge);
+  font-size: var(--text-11);
+  font-weight: var(--weight-bold);
+  line-height: 19px;
+  text-align: center;
+}
+
+.chip--covered {
+  background: var(--color-ink);
+  color: var(--color-on-ink);
+}
+
+.chip--not-covered {
+  border-color: var(--color-danger-strong);
+  background: var(--color-surface);
+  color: var(--color-danger);
+}
+
+.chip--carried-over {
+  border-style: dashed;
+  border-color: var(--color-border-dashed);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+}
+
+/* ---------- One clean in the grid ---------- */
+
+.clean {
+  padding: var(--space-6);
+  border: 1.5px solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+}
+
+.clean + .clean {
+  margin-top: var(--space-6);
+}
+
+.clean-number {
+  font-size: var(--text-20);
+  font-weight: var(--weight-heavy);
+  line-height: 1.2;
+}
+
+.clean-type {
+  color: var(--color-text-secondary);
+  font-size: var(--text-11);
+  font-weight: var(--weight-semibold);
+}
+
+.clean-window {
+  color: var(--color-text-secondary);
+  font-size: var(--text-12);
+  font-variant-numeric: tabular-nums;
+}
+
+.clean--reserve {
+  border-style: dashed;
+  border-color: var(--color-reserve-border);
+  background: var(--color-reserve-bg);
+}
+
+.clean--tight {
+  border-color: var(--color-warning-strong);
+  background: var(--color-warning-bg);
+}
+
+.clean--at-risk {
+  border-color: var(--color-danger-strong);
+  background: var(--color-danger-bg);
+}
+
+.clean--not-covered {
+  border-color: var(--color-danger-strong);
+}
+
+.clean--not-covered .clean-number {
+  color: var(--color-danger);
+}
+
+/* Small and narrow, so that the longest code, DEADLINE_PASSED, fits in the card. */
+.clean--not-covered .badge--code {
+  padding: 1px 2px;
+  font-size: var(--text-10);
+}
+
+.clean--carried {
+  border-style: dashed;
+  border-color: var(--color-border-dashed);
+  color: var(--color-text-secondary);
+  font-size: var(--text-12);
+}
+
+.clean--carried .clean-number {
+  color: var(--color-text);
+  font-size: var(--text-15);
+}
+
+/* ---------- Legend ---------- */
+
+.week-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8) var(--space-16);
+  padding: var(--space-12) var(--space-14);
+  background: var(--color-subtle);
+  color: var(--color-text-secondary);
+  font-size: var(--text-12);
+}
+
+.legend-tight,
+.legend-at-risk,
+.legend-reserve {
+  font-weight: var(--weight-semibold);
+}
+
+.legend-tight {
+  color: var(--color-warning);
+}
+
+.legend-at-risk {
+  color: var(--color-danger);
+}
+
+.legend-reserve {
+  color: var(--color-reserve);
+}
+
+.legend-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+.chip--sample {
+  min-width: 12px;
+  height: 12px;
+}
+
+/* ---------- Shortfall and Carried over panels ---------- */
+
+.panel-empty {
+  margin: var(--space-8) 0 0;
+  color: var(--color-text-muted);
+}
+
+.shortfall {
+  margin-top: var(--space-10);
+  padding: var(--space-12);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+}
+
+.shortfall-head {
+  color: var(--color-text-secondary);
+  font-size: var(--text-13);
+}
+
+.shortfall h3 {
+  margin-top: var(--space-6);
+}
+
+.shortfall-window {
+  margin-top: var(--space-4);
+  color: var(--color-text-secondary);
+  font-size: var(--text-12);
+}
+
+.shortfall p {
+  margin: var(--space-6) 0 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-13);
+}
+
+.carried {
+  margin-top: var(--space-10);
+  color: var(--color-text-secondary);
+}
+
+.carried h3 {
+  display: inline;
+  color: var(--color-text);
+  font-size: var(--text-14);
+}
+
+.carried-next {
+  color: var(--color-text-muted);
+  font-size: var(--text-12);
 }
 
 /* ---------- Schedule page ---------- */

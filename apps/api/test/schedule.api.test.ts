@@ -27,6 +27,7 @@ type ScheduleResponse = WeekSchedule & {
     readonly message: string;
   }[];
   readonly team: readonly { readonly id: string; readonly reserve: boolean }[];
+  readonly maxShifts: number;
 };
 
 let app: INestApplication<Server>;
@@ -110,6 +111,13 @@ describe('POST /api/schedule — CSV upload + week start → schedule (ADR 0006)
       { id: 'H4', reserve: false },
       { id: 'R0', reserve: true },
     ]);
+  });
+
+  it('R9a: returns the most shifts one person may have in the week: 6', async () => {
+    const res = await schedule(sample, '2026-11-09');
+
+    expect(res.status).toBe(200);
+    expect((res.body as ScheduleResponse).maxShifts).toBe(6);
   });
 
   it('warns about a RoomID that is not in the cottage table and schedules the rest', async () => {

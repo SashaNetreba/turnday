@@ -1,7 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { contrastProblems } from './contrast.js';
+import { showMadeUpSchedule } from './made-up-schedule.js';
 import { busy, fixture, noCottage, showSchedule } from './show-schedule.js';
+import { weekGrid } from './week-grid.js';
 
 test('the page is set in Inter, and nothing is loaded from another server', async ({
   page,
@@ -46,7 +48,11 @@ test.describe('every text has enough contrast to read (WCAG AA)', () => {
     },
     'a busy week with a reserve call and a shortfall': async (page) => {
       await showSchedule(page, '2026-11-16', busy);
-      await expect(page.getByRole('cell', { name: 'reserve call', exact: true })).toBeVisible();
+      await expect(weekGrid(page).getByText('Reserve call', { exact: true })).toBeVisible();
+    },
+    'a made-up week with every kind of cell, badge and shortfall': async (page) => {
+      await showMadeUpSchedule(page);
+      await expect(weekGrid(page).getByText('Tight', { exact: true })).toBeVisible();
     },
     'a week with bookings without a cottage': async (page) => {
       await showSchedule(page, '2026-12-07', noCottage);
@@ -73,7 +79,7 @@ test.describe('every text has enough contrast to read (WCAG AA)', () => {
   }
 
   // Not on a page yet, so the test adds them. The first check fails if the stylesheet doesn't know the class.
-  for (const className of ['button button--secondary']) {
+  for (const className of ['button button--secondary', 'badge badge--seventh']) {
     test(`"${className}", which no page uses yet`, async ({ page }) => {
       await page.goto('/');
       await page.getByRole('main').evaluate((main, name) => {
