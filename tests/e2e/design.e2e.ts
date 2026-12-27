@@ -22,6 +22,22 @@ test('the page is set in Inter, and nothing is loaded from another server', asyn
   expect([...origins]).toEqual([baseURL]);
 });
 
+test('the header names the app, and its menu has only the screen that exists: Schedule', async ({
+  page,
+}) => {
+  await page.goto('/');
+
+  const header = page.getByRole('banner');
+  await expect(header.getByText('Turnday', { exact: true })).toBeVisible();
+  // Bookings, Team & availability and Time reports join the menu with their screens (TURN-52, TURN-49, TURN-53).
+  const links = header.getByRole('navigation', { name: 'Main menu' }).getByRole('link');
+  await expect(links).toHaveText(['Schedule']);
+  await expect(links).toHaveAttribute('aria-current', 'page');
+
+  await links.click();
+  await expect(page.getByRole('button', { name: 'Show schedule' })).toBeVisible();
+});
+
 test.describe('every text has enough contrast to read (WCAG AA)', () => {
   const states: Record<string, (page: Page) => Promise<void>> = {
     'before an upload': async (page) => {

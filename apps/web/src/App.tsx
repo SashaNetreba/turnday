@@ -1,6 +1,8 @@
 import type { Assignment, CleaningTask, Shortfall, WeekSchedule } from '@turnday/domain';
 import { useState, type CSSProperties, type SubmitEvent } from 'react';
 
+import { PageShell } from './components/PageShell';
+
 /** What `POST /api/schedule` returns: the schedule and what the manager should know about the import. */
 type ScheduleResponse = WeekSchedule & { readonly importWarnings: readonly ImportWarning[] };
 /** The part of an import warning this page shows. */
@@ -40,8 +42,8 @@ export function App() {
   }
 
   return (
-    <main>
-      <h1>Turnday — weekly cleaning schedule</h1>
+    <PageShell>
+      <h1>Weekly cleaning schedule</h1>
       <form onSubmit={(e) => void submit(e)}>
         <label>
           RezLynx Guest List CSV <input type="file" name="file" accept=".csv,text/csv" required />
@@ -72,7 +74,7 @@ export function App() {
           <Schedule schedule={schedule} />
         </>
       )}
-    </main>
+    </PageShell>
   );
 }
 
