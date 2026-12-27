@@ -9,9 +9,11 @@ import { parseGuestList, type ImportWarning } from '@turnday/rezlynx-csv';
 
 import { availabilityFor, config, cottages, housekeepers } from '../seed.js';
 import { exportRangeWarnings, type ExportRangeWarning } from './export-range-warnings.js';
+import { teamOf, type TeamMember } from './team.js';
 
-/** The schedule and what the manager should know about the import (docs/domain-model.md §8, R17). */
+/** The schedule, the team it is for, and what the manager should know about the import (docs/domain-model.md §8, R17). */
 export interface ScheduleResponse extends WeekSchedule {
+  readonly team: readonly TeamMember[];
   /** About the export's dates first (a whole day may be missing), then about the file. */
   readonly importWarnings: readonly (ExportRangeWarning | ImportWarning)[];
 }
@@ -32,6 +34,7 @@ export function scheduleFromCsv(
   const tasks = deriveCleaningTasks(bookings, cottages, week, config);
   return {
     ...scheduleWeek({ tasks, housekeepers, availability: availabilityFor(week), week, config }),
+    team: teamOf(housekeepers),
     importWarnings: [...exportRangeWarnings({ bookings: exported, range, week }), ...warnings],
   };
 }

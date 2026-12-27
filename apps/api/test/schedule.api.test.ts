@@ -26,6 +26,7 @@ type ScheduleResponse = WeekSchedule & {
     readonly code: string;
     readonly message: string;
   }[];
+  readonly team: readonly { readonly id: string; readonly reserve: boolean }[];
 };
 
 let app: INestApplication<Server>;
@@ -92,6 +93,23 @@ describe('POST /api/schedule — CSV upload + week start → schedule (ADR 0006)
       [1, 4, 5, 6, 7, 8, 9, 11, 15].map((c) => [c, '2026-11-16']),
     );
     expect(body.shortfall).toEqual([]);
+  });
+
+  it('returns the whole team, also those without a clean, and says who is a reserve', async () => {
+    const res = await schedule(fixture('rezlynx-guest-list-no-cottage'), '2026-12-07');
+
+    expect(res.status).toBe(200);
+    const body = res.body as ScheduleResponse;
+    // One clean this week, for H0. The page still needs a row for everyone else. Only what it shows: id and reserve.
+    expect(body.assignments.flatMap((a) => a.housekeeperIds)).toEqual(['H0']);
+    expect(body.team).toEqual([
+      { id: 'H0', reserve: false },
+      { id: 'H1', reserve: false },
+      { id: 'H2', reserve: false },
+      { id: 'H3', reserve: false },
+      { id: 'H4', reserve: false },
+      { id: 'R0', reserve: true },
+    ]);
   });
 
   it('warns about a RoomID that is not in the cottage table and schedules the rest', async () => {
