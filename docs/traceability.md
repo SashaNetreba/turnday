@@ -599,6 +599,7 @@ None.
 - packages/rezlynx-csv/test/fixtures-anonymised.test.ts › committed files hold no real guest data › tests/fixtures/rezlynx-guest-list-quiet-weekend.sample.csv is anonymised
 - packages/rezlynx-csv/test/fixtures-anonymised.test.ts › committed files hold no real guest data › tests/fixtures/rezlynx-guest-list-reimport-after.sample.csv is anonymised
 - packages/rezlynx-csv/test/fixtures-anonymised.test.ts › committed files hold no real guest data › tests/fixtures/rezlynx-guest-list-reimport-before.sample.csv is anonymised
+- packages/rezlynx-csv/test/fixtures-anonymised.test.ts › committed files hold no real guest data › tests/fixtures/rezlynx-guest-list-two-digit-suffix.sample.csv is anonymised
 - packages/rezlynx-csv/test/fixtures-anonymised.test.ts › committed files hold no real guest data › tests/fixtures/rezlynx-guest-list-warnings.sample.csv is anonymised
 - packages/rezlynx-csv/test/fixtures-anonymised.test.ts › committed files hold no real guest data › tests/fixtures/rezlynx-guest-list.sample.csv is anonymised
 - packages/rezlynx-csv/test/fixtures-anonymised.test.ts › fixtureProblems › accepts an anonymised 23-column export
@@ -658,6 +659,7 @@ None.
 - packages/rezlynx-csv/test/parse-guest-list.test.ts › parseGuestList — RezLynx Guest List export (docs/domain-model.md §8) › fails with the line number on a date that is not dd/MM/yyyy or not a calendar day
 - packages/rezlynx-csv/test/parse-guest-list.test.ts › parseGuestList — RezLynx Guest List export (docs/domain-model.md §8) › fails with the line number on a value it cannot read
 - packages/rezlynx-csv/test/parse-guest-list.test.ts › parseGuestList — RezLynx Guest List export (docs/domain-model.md §8) › fails with the line number when Departure is before or on Arrival
+- packages/rezlynx-csv/test/parse-guest-list.test.ts › parseGuestList — RezLynx Guest List export (docs/domain-model.md §8) › keeps a two-digit suffix whole: X/10 and X/1 are two bookings, and the suffix is not the cottage number
 - packages/rezlynx-csv/test/parse-guest-list.test.ts › parseGuestList — RezLynx Guest List export (docs/domain-model.md §8) › maps the anonymised sample to bookings: BookRef, RoomID, Arrival, Departure; status CONFIRMED
 - packages/rezlynx-csv/test/parse-guest-list.test.ts › parseGuestList — RezLynx Guest List export (docs/domain-model.md §8) › reads RoomID "1.0" as cottage 1
 - packages/rezlynx-csv/test/parse-guest-list.test.ts › parseGuestList — RezLynx Guest List export (docs/domain-model.md §8) › reads a header with no rows as an empty export

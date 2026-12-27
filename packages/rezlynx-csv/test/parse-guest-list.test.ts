@@ -187,6 +187,23 @@ describe('parseGuestList — RezLynx Guest List export (docs/domain-model.md §8
     expect(bookingsOf(text).map((b) => b.externalRef)).toEqual(['XX000900/1', 'XX000900/2']);
   });
 
+  it('keeps a two-digit suffix whole: X/10 and X/1 are two bookings, and the suffix is not the cottage number', () => {
+    const text = readFileSync(
+      new URL(
+        '../../../tests/fixtures/rezlynx-guest-list-two-digit-suffix.sample.csv',
+        import.meta.url,
+      ),
+      'utf8',
+    );
+    const { bookings, warnings } = parseGuestList(text, cottages);
+
+    expect(bookings.map((b) => [b.externalRef, b.cottageNumber])).toEqual([
+      ['TEST0601/1', 2],
+      ['TEST0601/10', 8],
+    ]);
+    expect(warnings).toEqual([]);
+  });
+
   it('reports a malformed CSV (an unclosed quote) as a GuestListError', () => {
     const text = csv(HEADER, row('A/1', '3', '01/12/2026', '04/12/2026').replace('"A/1"', '"A/1'));
 
