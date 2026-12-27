@@ -301,6 +301,42 @@ describe('POST /api/schedule — CSV upload + week start → schedule (ADR 0006)
       ]);
     });
 
+    /** The no-cottage sample with other dates for TEST0502/1, which has no cottage. Dates as in the export: dd/MM/yyyy. */
+    const withoutCottage = (arrival: string, out: string): string => {
+      const noCottage = fixture('rezlynx-guest-list-no-cottage');
+      const stay = '"08/12/2026 00:00:00","11/12/2026 00:00:00",""';
+      expect(noCottage).toContain(stay);
+      return noCottage.replace(stay, `"${arrival} 00:00:00","${out} 00:00:00",""`);
+    };
+
+    it('warns about a booking without a cottage leaving on "from": its dates count too', async () => {
+      const body = await responseFor(withoutCottage('04/12/2026', '06/12/2026'), {
+        from: '2026-12-06',
+      });
+
+      expect(body.importWarnings.map((w) => w.code)).toEqual([
+        'EXPORT_FROM_CONTRADICTED',
+        'NO_COTTAGE',
+        'NO_COTTAGE',
+        'UNKNOWN_COTTAGE',
+      ]);
+      expect(body.importWarnings[0]?.message).toMatch(/^TEST0502\/1 leaves on 06\/12\/2026,/);
+    });
+
+    it('warns about a booking without a cottage arriving on "to": its dates count too', async () => {
+      const body = await responseFor(withoutCottage('15/12/2026', '18/12/2026'), {
+        to: '2026-12-15',
+      });
+
+      expect(body.importWarnings.map((w) => w.code)).toEqual([
+        'EXPORT_TO_CONTRADICTED',
+        'NO_COTTAGE',
+        'NO_COTTAGE',
+        'UNKNOWN_COTTAGE',
+      ]);
+      expect(body.importWarnings[0]?.message).toMatch(/^TEST0502\/1 arrives on 15\/12\/2026,/);
+    });
+
     it('answers 200 with all four warnings, in order, when "to" is before "from"', async () => {
       const body = await responseFor(quietWeekend, { from: '2026-12-14', to: '2026-12-08' });
 

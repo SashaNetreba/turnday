@@ -560,6 +560,7 @@ TimeCorrection                # R25, R25a, R27c (TURN-32)
     one with the earliest departure is reported; ties by lowest `externalRef`.
   - **Contradicted `to`:** a booking has `arrivalDate >= to`. The one with the latest arrival is reported; ties by lowest
     `externalRef`.
+  - A booking without a cottage (R29) counts for both: it is in the export, so its dates prove a wrong `from` or `to` as well.
   - The four findings are independent of each other. They are **warnings**: the input is never rejected for them, and the
     schedule does not change.
   - **Not detected:** a `from` entered too early, a `to` entered too late, or another report type with good dates (§8).
@@ -573,7 +574,7 @@ TimeCorrection                # R25, R25a, R27c (TURN-32)
   - **Only an empty value.** Any other `RoomID` that is not a number still rejects the import, and an unknown cottage still
     gives its own warning (§8).
   - **Its other values are still checked.** A date that can't be read, a departure not after the arrival, or a duplicate
-    `BookRef` rejects the import, as for any booking.
+    `BookRef` rejects the import, as for any booking. Its dates also count in the check of the export's range (R17).
   - **Side effect on other cottages.** Nobody knows yet which cottage the guest will arrive in. Until it is allocated, that
     cottage's next arrival is missing (R5), so its clean may be planned too late.
   Example (week Mon 7 – Sun 13 Dec 2026): A/1 has cottage 3, 7–10 Dec; B/1 has no cottage, 8–11 Dec, `STABLE` → cottage 3 is

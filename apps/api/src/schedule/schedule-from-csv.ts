@@ -19,6 +19,7 @@ export interface ScheduleResponse extends WeekSchedule {
 /**
  * CSV → bookings → cleaning tasks → schedule, with the seed team and config. A booking whose RoomID isn't in the cottage
  * table gets no task (R3); the import warning names it, so it is never dropped unseen. `range` only adds warnings (R17).
+ * A booking without a cottage is in the warnings only (R29): its dates count for `range`, and it is never planned.
  */
 export function scheduleFromCsv(
   csv: string,
@@ -26,9 +27,11 @@ export function scheduleFromCsv(
   range: ExportRange,
 ): ScheduleResponse {
   const { bookings, warnings } = parseGuestList(csv, cottages);
+  const withoutCottage = warnings.flatMap((w) => (w.code === 'NO_COTTAGE' ? [w.booking] : []));
+  const exported = [...bookings, ...withoutCottage];
   const tasks = deriveCleaningTasks(bookings, cottages, week, config);
   return {
     ...scheduleWeek({ tasks, housekeepers, availability: availabilityFor(week), week, config }),
-    importWarnings: [...exportRangeWarnings({ bookings, range, week }), ...warnings],
+    importWarnings: [...exportRangeWarnings({ bookings: exported, range, week }), ...warnings],
   };
 }
