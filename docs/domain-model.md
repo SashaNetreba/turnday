@@ -1,6 +1,8 @@
 # Domain Model — Housekeeping Scheduler
 
-> Status: **v0.11 — implemented** (R1–R12 except R8, R16 and R17); R18–R28a are specified, not implemented · Owner: Oleksandra Netreba
+> Status: **v0.12** — implemented: R1–R12 (except R8), R16, R17, R29; R18–R28a are specified, not implemented · Owner: Oleksandra Netreba
+> v0.12 (TURN-50): new R29 — a booking without a cottage is reported and not planned, instead of rejecting the import; §8 —
+> an empty `RoomID`, and the RezLynx checks of 2026-12-27 (cancelled bookings, checked-out guests, `BookRef` suffixes).
 > v0.11 (TURN-10): new R18–R26a (access) and R27–R28a (publishing, manual moves); §5 — the role × action matrix; §3 —
 > storage entities, and a time entry belongs to a housekeeper, date and cottage instead of an assignment.
 > v0.10 (TURN-16): new R17 — the export's two dates are an input, checked against the week and the file; new invariant 28;
@@ -558,12 +560,25 @@ TimeCorrection                # R25, R25a, R27c (TURN-32)
     one with the earliest departure is reported; ties by lowest `externalRef`.
   - **Contradicted `to`:** a booking has `arrivalDate >= to`. The one with the latest arrival is reported; ties by lowest
     `externalRef`.
+  - A booking without a cottage (R29) counts for both: it is in the export, so its dates prove a wrong `from` or `to` as well.
   - The four findings are independent of each other. They are **warnings**: the input is never rejected for them, and the
     schedule does not change.
   - **Not detected:** a `from` entered too early, a `to` entered too late, or another report type with good dates (§8).
   Example: the week 28 Dec 2026 – 3 Jan 2027 needs `from` = 27 Dec or earlier and `to` = 5 Jan or later. With `from` =
   28 Dec, the departures on Mon 28 Dec are missing (with 30 Dec, those on 28, 29 and 30 Dec). With `to` = 4 Jan, the
   arrivals on Mon 4 Jan are missing.
+- **R29. No cottage yet.** A booking that has no cottage in the PMS yet (an empty `RoomID`, §8) does not stop the import. It is
+  left out of the imported bookings, so it gets no task, and the rest is planned as usual.
+  - **Warning.** Each such booking gives one warning with its `externalRef`, arrival, departure and `RoomType`, in file order,
+    before the importer's other warnings. The manager allocates a cottage in the PMS and imports again.
+  - **Only an empty value.** Any other `RoomID` that is not a number still rejects the import, and an unknown cottage still
+    gives its own warning (§8).
+  - **Its other values are still checked.** A date that can't be read, a departure not after the arrival, or a duplicate
+    `BookRef` rejects the import, as for any booking. Its dates also count in the check of the export's range (R17).
+  - **Side effect on other cottages.** Nobody knows yet which cottage the guest will arrive in. Until it is allocated, that
+    cottage's next arrival is missing (R5), so its clean may be planned too late.
+  Example (week Mon 7 – Sun 13 Dec 2026): A/1 has cottage 3, 7–10 Dec; B/1 has no cottage, 8–11 Dec, `STABLE` → cottage 3 is
+  cleaned on Thursday 10, nothing is planned for B/1, and one warning names B/1 with its dates and `STABLE`.
 
 ### Access
 Agreed with the manager on 2026-12-26. Who may do what is in the matrix in §5.
@@ -810,6 +825,9 @@ Which report to export (verified in RezLynx, 2026-12-26):
 - **Residents + Predicted.** It lists every booking with at least one night in the range: arrival before the "to" date and
   departure after the "from" date. Guests already in house at the start are listed. A guest leaving on "from" and a guest
   arriving on "to" are not.
+- **Checked-out guests stay in it** (verified 2026-12-27). Guests who have checked out are listed, and so are a guest whose
+  checkout was not clicked and one who left the day before the export. Only the date rule decides (departure after "from").
+- **A cancelled booking disappears from it** (verified 2026-12-27: two exports, before and after; only that row differs).
 - Not **Arrivals**: it lists only guests who arrive in the range. Guests already in house are missing, and so are their
   departures. For the week of 28 Dec 2026 it showed no departures on the Monday; Residents showed six.
 - Not **Actual**: it lists bookings by status, including stays from weeks ago that were never checked out.
@@ -819,12 +837,21 @@ Which report to export (verified in RezLynx, 2026-12-26):
 
 | CSV column | Domain field | Notes |
 |---|---|---|
-| `BookRef` | `externalRef` | One line per cottage: `XX000900/1`, `/2`, `/3` = one group booking, three cottages |
+| `BookRef` | `externalRef` | One line per cottage: `XX000900/1`, `/2`, `/3` = one booking, three cottages. More below the table |
 | `Arrival` | `arrivalDate` | `dd/MM/yyyy HH:mm:ss`, time is always `00:00:00` → date only |
 | `Departure` | `departureDate` | same format |
-| `RoomID` | `cottageNumber` | may come as `1` or `1.0` → integer |
+| `RoomID` | `cottageNumber` | may come as `1` or `1.0` → integer; empty (`""`) while the booking has no cottage (R29) |
 | `RoomType` | — | validation only, never stored; the cottage table is the source of truth |
 | all others | — | **ignored** |
+
+`BookRef` suffixes (verified on real exports, 2026-12-27):
+
+- One booking for several cottages can share a number, with a suffix per cottage. `/1` to `/10` have been seen, so a suffix can
+  have two digits.
+- The suffix is **not** the cottage number: `/6` was in cottage 8, `/7` in cottage 7.
+- One guest's several cottages can also be separate numbers, each `/1`. So the refs don't show which bookings belong together.
+- `GroupedBKLines` was `False` in all of these, so it doesn't show it either.
+- **Not verified:** whether `/2` stays `/2` when `/1` is cancelled (ADR 0007, backlog below).
 
 File format (as exported by RezLynx, verified on real exports):
 
@@ -854,6 +881,7 @@ Rules for the importer:
 - `GuestName` and `CreatedBy` (staff logins) are personal data. They, `CreatedDate`, rates, totals, GDS/CRS refs and channel
   data are **never read or stored** (GDPR, not needed).
 - The import returns its bookings together with **warnings** (something to act on) and **notes** (softer, for information).
+  - Warning: a booking without a cottage (R29), one per booking, before all others.
   - Warning: a `RoomID` that is not a known cottage (e.g. 13), naming the line, the `BookRef` and the `RoomID`. The booking
     gets no task (R3); the rest of the import goes on.
   - Warning: a known `RoomType` of another category (stable / premium) than the cottage's type, once per cottage and value
@@ -863,8 +891,8 @@ Rules for the importer:
   - Note: the export has no `RoomType` column, so the types were not checked.
   - Note: unknown columns, by name.
 - Re-importing compares bookings by `BookRef` and never touches manager overrides (R16).
-- The report has no status column: a cancelled booking is missing from the next export (verified, ADR 0007). R16 decides
-  when a missing booking counts as cancelled.
+- The report has no status column: a cancelled booking is missing from the next export (verified, ADR 0007). Its absence, in a
+  range that lists the stay, is the only signal. R16 decides when a missing booking counts as cancelled.
 - **Export range:** the file does not state the dates it was exported with, so the manager enters them. R17 says when they
   are too tight for the week, or contradicted by the file.
 
@@ -873,8 +901,12 @@ Backlog:
 - [ ] Carried-over tasks (R5g) keep the deadline from the export they were planned with. When carry-over is stored,
       recalculate it from the newest import, or an arrival that is only in the new export is missed — TURN-10.
 - [ ] The change report (R16) says "cancelled or moved" to the manager, not just "cancelled" — TURN-10.
-- [ ] Check in RezLynx on Residents + Predicted, before imports are stored (TURN-10): does a cancelled booking disappear,
-      and is a guest who has already checked out still listed? If not, an export made during the week misses finished stays.
+- [ ] A booking that had a cottage and is now without one (R29) is missing from the new import's bookings, so R16 would call it
+      cancelled. The change report must say "cottage removed" instead — TURN-10, with the stored imports.
+- [x] Check in RezLynx on Residents + Predicted: does a cancelled booking disappear, and is a guest who has already checked out
+      still listed? Yes to both (2026-12-27, above), so an export made during the week still has its finished stays.
+- [ ] If one cottage of a booking with several is cancelled, the other suffixes may change (not verified). The change report (R16)
+      warns the manager about such a booking instead of guessing — TURN-10, with the stored imports.
 - [ ] Adapter/API **reports orphan overrides** (R5a): an override whose booking is unknown, cancelled or produces no task
       — e.g. after a re-import changed or removed the booking — is shown to the manager instead of being ignored silently.
 - [ ] API **warns** when a `LATE_CHECKOUT` is earlier than the booking/default checkout, or an `EARLY_CHECKIN` is later

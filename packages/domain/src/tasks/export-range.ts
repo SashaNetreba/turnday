@@ -11,8 +11,11 @@ export interface ExportRange {
   readonly to: LocalDate;
 }
 
+/** All that R17 needs of a booking: one without a cottage (R29) counts too. */
+type Stay = Pick<Booking, 'externalRef' | 'arrivalDate' | 'departureDate'>;
+
 export interface CheckExportRangeInput {
-  readonly bookings: readonly Booking[];
+  readonly bookings: readonly Stay[];
   readonly range: ExportRange;
   readonly week: PlanningWeek;
 }
@@ -26,17 +29,17 @@ export interface ExportRangeCheck {
   /** Not every next arrival up to the first day after the week is listed: a clean may be planned too late. */
   readonly endsTooEarly: boolean;
   /** The earliest departure on or before `from`: an export with this `from` can't list it. */
-  readonly contradictsFrom?: Booking;
+  readonly contradictsFrom?: Stay;
   /** The latest arrival on or after `to`: an export with this `to` can't list it. */
-  readonly contradictsTo?: Booking;
+  readonly contradictsTo?: Stay;
 }
 
 /** R17: an export lists a booking with at least one night in its range (docs/domain-model.md §8). */
-export const isListed = (b: Booking, range: ExportRange): boolean =>
+export const isListed = (b: Stay, range: ExportRange): boolean =>
   arrivesBeforeEnd(b, range) && departsAfterStart(b, range);
 
-const arrivesBeforeEnd = (b: Booking, { to }: ExportRange): boolean => b.arrivalDate < to;
-const departsAfterStart = (b: Booking, { from }: ExportRange): boolean => b.departureDate > from;
+const arrivesBeforeEnd = (b: Stay, { to }: ExportRange): boolean => b.arrivalDate < to;
+const departsAfterStart = (b: Stay, { from }: ExportRange): boolean => b.departureDate > from;
 
 /**
  * R17: lists every departure in the week, and every next arrival up to the first day after it — the latest day the
@@ -72,10 +75,7 @@ export function checkExportRange({
 }
 
 /** The booking that comes before all others; ties by lowest externalRef, so the input order never matters. */
-function first(
-  bookings: readonly Booking[],
-  before: (a: Booking, b: Booking) => boolean,
-): Booking | undefined {
+function first(bookings: readonly Stay[], before: (a: Stay, b: Stay) => boolean): Stay | undefined {
   return [...bookings].sort((a, b) => {
     if (before(a, b)) return -1;
     if (before(b, a)) return 1;

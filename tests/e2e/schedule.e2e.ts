@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 const fixture = (name: string): string =>
   fileURLToPath(new URL(`../fixtures/${name}`, import.meta.url));
@@ -8,6 +9,8 @@ const sample = fixture('rezlynx-guest-list.sample.csv');
 const busy = fixture('rezlynx-guest-list-busy.sample.csv');
 
 const quietWeekend = fixture('rezlynx-guest-list-quiet-weekend.sample.csv');
+/** Cottage 3, two bookings without a cottage, and one in the unknown cottage 13. */
+const noCottage = fixture('rezlynx-guest-list-no-cottage.sample.csv');
 
 const plusDays = (date: string, days: number): string =>
   new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
@@ -19,7 +22,7 @@ const plusDays = (date: string, days: number): string =>
 async function showSchedule(
   page: Page,
   weekStart: string,
-  csv = sample,
+  csv: string | { name: string; mimeType: string; buffer: Buffer } = sample,
   { from = plusDays(weekStart, -1), to = plusDays(weekStart, 14) } = {},
 ): Promise<void> {
   await page.goto('/');
@@ -113,12 +116,86 @@ test('the manager sees import warnings and notes above the schedule, and the res
   await expect(assignments.getByRole('cell', { name: '13', exact: true })).toHaveCount(0);
 });
 
-test('an ordinary export shows no warnings and no notes', async ({ page }) => {
+test('an ordinary export shows no alert, no warnings and no notes', async ({ page }) => {
   await showSchedule(page, '2026-11-09');
 
   await expect(page.getByRole('table', { name: 'Assignments' })).toBeVisible();
   await expect(page.getByRole('list')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: /^Import/ })).toHaveCount(0);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test.describe('bookings without a cottage', () => {
+  test('an alert says how many there are, lists each one, and says what it means and what to do', async ({
+    page,
+  }) => {
+    await showSchedule(page, '2026-12-07', noCottage);
+
+    const alert = page.getByRole('alert');
+    await expect(alert).toBeVisible();
+    await expect(alert.getByRole('heading')).toHaveText('2 bookings have no cottage');
+    await expect(alert.getByRole('listitem')).toHaveText([
+      'TEST0502/1: Tue 8 Dec – Fri 11 Dec, STABLE',
+      'TEST0503/1: Wed 9 Dec – Sat 12 Dec, PREMIUM_4',
+    ]);
+    await expect(alert.getByRole('paragraph')).toHaveText(
+      'Their cleaning is not in this schedule, and a cottage one of these guests will arrive in may be cleaned too late. ' +
+        'Allocate a cottage in RezLynx and import again.',
+    );
+  });
+
+  test('the alert is above the other warnings and the schedule', async ({ page }) => {
+    await showSchedule(page, '2026-12-07', noCottage);
+
+    await expect(page.getByRole('alert')).toBeVisible();
+    const top = async (part: Locator): Promise<number> => (await part.boundingBox())?.y ?? NaN;
+    const alert = await top(page.getByRole('alert'));
+    const warnings = await top(page.getByRole('list', { name: 'Import warnings' }));
+    const assignments = await top(page.getByRole('table', { name: 'Assignments' }));
+    expect(alert).toBeLessThan(warnings);
+    expect(warnings).toBeLessThan(assignments);
+  });
+
+  test('the alert is large and red', async ({ page }) => {
+    await showSchedule(page, '2026-12-07', noCottage);
+
+    const alert = page.getByRole('alert');
+    await expect(alert).toHaveCSS('font-size', '20px'); // the rest of the page: 16px
+    await expect(alert).toHaveCSS('color', 'rgb(122, 0, 18)');
+    await expect(alert).toHaveCSS('background-color', 'rgb(253, 236, 234)');
+    await expect(alert).toHaveCSS('border', '4px solid rgb(176, 0, 32)');
+  });
+
+  test('the other warnings do not repeat them, and the rest of the week is planned', async ({
+    page,
+  }) => {
+    await showSchedule(page, '2026-12-07', noCottage);
+
+    await expect(
+      page.getByRole('list', { name: 'Import warnings' }).getByRole('listitem'),
+    ).toHaveText([
+      'line 5: TEST0504/1 is in RoomID 13, which is not in the cottage table, so it gets no cleaning task',
+    ]);
+    // One header row, and cottage 3 on Thu 10 (same derivation as the API test).
+    const rows = page.getByRole('table', { name: 'Assignments' }).getByRole('row');
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(1).getByRole('cell')).toHaveText(['Thu 10 Dec', '3', 'STABLE', 'H0', '']);
+  });
+
+  test('a single one is counted in the singular', async ({ page }) => {
+    const lines = readFileSync(noCottage, 'utf8').split('\n');
+    const one = lines.filter((line) => !line.startsWith('"TEST0503/1"')).join('\n');
+
+    await showSchedule(page, '2026-12-07', {
+      name: 'one.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(one),
+    });
+
+    const alert = page.getByRole('alert');
+    await expect(alert.getByRole('heading')).toHaveText('1 booking has no cottage');
+    await expect(alert.getByRole('listitem')).toHaveCount(1);
+  });
 });
 
 test('the manager sees that the export is too short for the week above the schedule, and which dates to export', async ({

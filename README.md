@@ -12,6 +12,8 @@ Built:
 - Upload a RezLynx Guest List CSV export on a web page, enter the export's dates, pick a week (Monday), and see the schedule
   as a table: date, cottage, housekeeper(s), flags, plus shortfalls. Staff and cottages come from a fixed seed for now
   (ADR 0006).
+- Shows a red alert above everything else when bookings have no cottage in RezLynx yet: they are not planned, and one of them
+  no longer stops the import (R29).
 - Shows import warnings above the schedule: export dates that are too tight for the week or don't match the file (R17), a
   booking in an unknown cottage, or a room type that doesn't match the cottage table. Softer notes cover unknown room types
   and columns.

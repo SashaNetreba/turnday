@@ -15,7 +15,7 @@ result is recorded here:
 | Departure date changed | same | — | 2026-12-23 |
 | Moved to another cottage before arrival | same | `RoomMoves` stayed `False` | 2026-12-23 |
 | Whole stay moved to other dates | same | — | 2026-12-23 |
-| Booking cancelled | row gone from the next export | no status column; other rows unchanged | 2026-12-25 |
+| Booking cancelled | row gone from the next export | no status column; other rows unchanged | 2026-12-25, 2026-12-27 |
 
 Which bookings an export lists depends on the report type (verified 2026-12-26, TURN-16):
 
@@ -27,8 +27,17 @@ Which bookings an export lists depends on the report type (verified 2026-12-26, 
 
 All checks used the RezLynx Guest List report. The changes in the first table (23–25 Dec) were checked on report type
 Arrivals; the listing rule for Residents + Predicted on 26 Dec. The app expects Residents + Predicted (domain-model §8,
-R17). The `BookRef` findings don't depend on the report type. The cancellation is to be checked again on Residents +
-Predicted before TURN-10 stores imports.
+R17). The `BookRef` findings don't depend on the report type.
+
+Checked on Residents + Predicted on 2026-12-27 (TURN-50):
+
+- **Cancellation:** a cancelled booking disappears. Of two exports, before and after, only that row differs. There is no status
+  column, so absence in the range is the only signal (R16).
+- **Checked-out guests** stay in the export, and so do a guest whose checkout was not clicked and one who left the day before
+  the export. So a missing booking has not simply checked out: only the date rule decides (departure > "from").
+- **Suffixes:** one booking for several cottages can share a number, with suffixes `/1` to `/10` seen. The suffix is not the
+  cottage number (`/6` in cottage 8, `/7` in cottage 7). One guest's several cottages can also be separate numbers, each `/1`.
+  `GroupedBKLines` was `False` in all of these.
 
 ## Decision
 The full `BookRef`, suffix included, is the identity of a booking across imports. Two imports are compared by it in a pure
@@ -56,5 +65,5 @@ of the new export, and only a missing booking that this range lists (at least on
   leaves that day. That is why a re-import never deletes overrides: if the `BookRef` comes back, they apply again.
 - Trade-off: `BookRef` identifies a booking, not a cleaning task. When several bookings collapse into one task (R1), the
   task carries the lowest ref, which changes if that booking is cancelled. Crew overrides (R8, TURN-44) must allow for it.
-- Not verified: whether the suffixes (`/1`, `/2`) of a group booking stay the same when one of its cottages is cancelled.
-  To be checked on real exports before TURN-10 stores imports.
+- Not verified: whether `/2` stays `/2` when `/1` of the same booking is cancelled. If the suffixes shift, overrides would land
+  on another cottage's stay. The import comparison in TURN-10 (PR 9) will warn the manager in that case instead of guessing.

@@ -1,7 +1,12 @@
 import { localDate, type Booking, type Cottage, type LocalDate } from '@turnday/domain';
 import { CsvError, parse } from 'csv-parse/sync';
 
-import { importWarnings, type ImportWarning } from './import-warnings.js';
+import {
+  importWarnings,
+  noCottageWarning,
+  type CheckedRow,
+  type ImportWarning,
+} from './import-warnings.js';
 
 /** The import fails without these columns (docs/domain-model.md §8). */
 const REQUIRED = ['BookRef', 'Arrival', 'Departure', 'RoomID'] as const;
@@ -45,7 +50,8 @@ export function guestListColumns(header: readonly string[]): (Column | false)[] 
 /**
  * RezLynx Guest List CSV (UTF-8 with BOM, quoted values, a trailing comma on every row) → bookings, and warnings about
  * what doesn't match the cottage table. The report has no status column, so every booking is CONFIRMED (§8). A booking in
- * an unknown cottage is returned too: the domain gives it no task (R3), and the warning names it.
+ * an unknown cottage is returned too: the domain gives it no task (R3), and the warning names it. A booking without a
+ * cottage is only in the warnings (R29).
  */
 export function parseGuestList(csv: string, cottages: readonly Cottage[]): GuestListImport {
   // No header line at all (csv-parse never calls `columns` then): every required column is missing (§8).
@@ -73,7 +79,10 @@ export function parseGuestList(csv: string, cottages: readonly Cottage[]): Guest
 
   rejectDuplicateRefs(rows);
 
-  const bookings = rows.map(({ record, line }): Booking => {
+  const bookings: Booking[] = [];
+  const checkedRows: CheckedRow[] = [];
+  const noCottage: ImportWarning[] = [];
+  for (const { record, line } of rows) {
     const at = (message: string): GuestListError =>
       new GuestListError(`line ${String(line)}: ${message}`);
     const arrivalDate = dateOf('Arrival', record.Arrival, at);
@@ -84,21 +93,18 @@ export function parseGuestList(csv: string, cottages: readonly Cottage[]): Guest
         `Departure ${dayOf(record.Departure)} is not after Arrival ${dayOf(record.Arrival)}`,
       );
     }
-    return {
-      externalRef: record.BookRef,
-      cottageNumber: cottageNumberOf(record.RoomID, at),
-      arrivalDate,
-      departureDate,
-      status: 'CONFIRMED',
-    };
-  });
-  const checkedRows = bookings.map(({ externalRef, cottageNumber }, i) => ({
-    line: rows[i]?.line ?? 0,
-    externalRef,
-    cottageNumber,
-    roomType: rows[i]?.record.RoomType ?? '',
-  }));
-  return { bookings, warnings: importWarnings(header, checkedRows, cottages) };
+    const externalRef = record.BookRef;
+    const roomType = record.RoomType ?? '';
+    // R29: only an empty RoomID means "no cottage yet"; every other unreadable value still fails the import.
+    if (record.RoomID === '') {
+      noCottage.push(noCottageWarning(line, { externalRef, arrivalDate, departureDate, roomType }));
+      continue;
+    }
+    const cottageNumber = cottageNumberOf(record.RoomID, at);
+    bookings.push({ externalRef, cottageNumber, arrivalDate, departureDate, status: 'CONFIRMED' });
+    checkedRows.push({ line, externalRef, cottageNumber, roomType });
+  }
+  return { bookings, warnings: [...noCottage, ...importWarnings(header, checkedRows, cottages)] };
 }
 
 /** §8: the same BookRef twice in one file. `X/1` and `X/2` are different refs (one group booking, two cottages). */

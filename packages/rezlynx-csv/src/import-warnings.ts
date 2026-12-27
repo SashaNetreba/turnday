@@ -1,7 +1,25 @@
-import type { Cottage, CottageType } from '@turnday/domain';
+import type { Cottage, CottageType, LocalDate } from '@turnday/domain';
 
 /** WARNING: something to act on. NOTE: softer, for information (docs/domain-model.md §8). */
-export interface ImportWarning {
+export type ImportWarning = NoCottageWarning | FileWarning;
+
+/** R29: the booking has no cottage yet, so it is not among the imported bookings. */
+export interface NoCottageWarning {
+  readonly level: 'WARNING';
+  readonly code: 'NO_COTTAGE';
+  readonly message: string;
+  readonly booking: BookingWithoutCottage;
+}
+
+export interface BookingWithoutCottage {
+  readonly externalRef: string;
+  readonly arrivalDate: LocalDate;
+  readonly departureDate: LocalDate;
+  /** As in the export; empty when it has none. */
+  readonly roomType: string;
+}
+
+interface FileWarning {
   readonly level: 'WARNING' | 'NOTE';
   readonly code:
     | 'UNKNOWN_COTTAGE'
@@ -38,7 +56,24 @@ const KNOWN_COLUMNS: readonly string[] = [
   'Channel',
 ];
 
-/** What the manager should know about an import that succeeded: warnings first, then notes (§8). */
+/** R29. */
+export function noCottageWarning(line: number, booking: BookingWithoutCottage): NoCottageWarning {
+  const { externalRef, arrivalDate, departureDate, roomType } = booking;
+  const type = roomType === '' ? '' : `, RoomType "${roomType}"`;
+  return {
+    level: 'WARNING',
+    code: 'NO_COTTAGE',
+    message:
+      `line ${String(line)}: ${externalRef} (${shown(arrivalDate)} to ${shown(departureDate)}${type}) has no cottage, ` +
+      'so its cleaning is not planned',
+    booking,
+  };
+}
+
+/** `2026-12-08` → `08/12/2026`, as RezLynx shows dates. */
+const shown = (date: LocalDate): string => date.split('-').reverse().join('/');
+
+/** What the manager should know about the bookings that have a cottage, and the columns: warnings, then notes (§8). */
 export function importWarnings(
   header: readonly string[],
   rows: readonly CheckedRow[],
