@@ -7,7 +7,7 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 
 ## Summary
 
-- Rules: 25 of 54 covered
+- Rules: 26 of 55 covered
 - Invariants: 26 of 28 covered
 
 ## NOT COVERED
@@ -73,6 +73,7 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 | R27d Updated mark | 0 | **NOT COVERED** |
 | R28 Manual move | 0 | **NOT COVERED** |
 | R28a Move conflict | 0 | **NOT COVERED** |
+| R29 No cottage yet | 12 | covered |
 
 ## Invariants
 
@@ -431,6 +432,21 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 - packages/domain/test/rules/R17.export-range.test.ts › R17 — which bookings an export lists › R17: a booking that departs the day after "from"
 - packages/domain/test/rules/R17.export-range.test.ts › R17 — which bookings an export lists › R17: a booking that is in house for the whole range
 
+### R29 No cottage yet
+
+- packages/rezlynx-csv/test/no-cottage.test.ts › R29 — a booking without a cottage › R29: RoomID " " is not empty and still rejects the import
+- packages/rezlynx-csv/test/no-cottage.test.ts › R29 — a booking without a cottage › R29: RoomID "-" is not empty and still rejects the import
+- packages/rezlynx-csv/test/no-cottage.test.ts › R29 — a booking without a cottage › R29: RoomID "x" is not empty and still rejects the import
+- packages/rezlynx-csv/test/no-cottage.test.ts › R29 — a booking without a cottage › R29: a row cut off before its RoomID is not a booking without a cottage: it still rejects the import
+- packages/rezlynx-csv/test/no-cottage.test.ts › R29 — a booking without a cottage › R29: an unknown cottage keeps its own warning and stays in the bookings
+- packages/rezlynx-csv/test/no-cottage.test.ts › R29 — a booking without a cottage › R29: each one gives a warning with ref, arrival, departure and RoomType, in file order, before the others
+- packages/rezlynx-csv/test/no-cottage.test.ts › R29 — a booking without a cottage › R29: the import goes through, and only the bookings with a RoomID are returned
+- packages/rezlynx-csv/test/no-cottage.test.ts › R29 — a booking without a cottage › R29: without a RoomType column the warning has an empty RoomType
+- packages/rezlynx-csv/test/no-cottage.test.ts › R29 — a booking without a cottage › R29: without a cottage, a BookRef that is already in the file still rejects the import
+- packages/rezlynx-csv/test/no-cottage.test.ts › R29 — a booking without a cottage › R29: without a cottage, a departure on the arrival day still rejects the import
+- packages/rezlynx-csv/test/no-cottage.test.ts › R29 — a booking without a cottage › R29: without a cottage, a departure that is not a date still rejects the import
+- packages/rezlynx-csv/test/no-cottage.test.ts › R29 — a booking without a cottage › R29: without a cottage, an arrival that is not a date still rejects the import
+
 ## Invariants → tests
 
 ### Invariant 1
@@ -579,6 +595,7 @@ None.
 - packages/rezlynx-csv/test/fixtures-anonymised.test.ts › committed files hold no real guest data › finds the fixtures (otherwise the next test would check nothing)
 - packages/rezlynx-csv/test/fixtures-anonymised.test.ts › committed files hold no real guest data › has no document or spreadsheet outside tests/fixtures/*.sample.csv
 - packages/rezlynx-csv/test/fixtures-anonymised.test.ts › committed files hold no real guest data › tests/fixtures/rezlynx-guest-list-busy.sample.csv is anonymised
+- packages/rezlynx-csv/test/fixtures-anonymised.test.ts › committed files hold no real guest data › tests/fixtures/rezlynx-guest-list-no-cottage.sample.csv is anonymised
 - packages/rezlynx-csv/test/fixtures-anonymised.test.ts › committed files hold no real guest data › tests/fixtures/rezlynx-guest-list-quiet-weekend.sample.csv is anonymised
 - packages/rezlynx-csv/test/fixtures-anonymised.test.ts › committed files hold no real guest data › tests/fixtures/rezlynx-guest-list-reimport-after.sample.csv is anonymised
 - packages/rezlynx-csv/test/fixtures-anonymised.test.ts › committed files hold no real guest data › tests/fixtures/rezlynx-guest-list-reimport-before.sample.csv is anonymised

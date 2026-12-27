@@ -116,6 +116,41 @@ describe('POST /api/schedule — CSV upload + week start → schedule (ADR 0006)
     expect(body.shortfall).toEqual([]);
   });
 
+  it('answers 200 when bookings have no cottage: a warning for each, and none of them in the schedule', async () => {
+    const res = await schedule(fixture('rezlynx-guest-list-no-cottage'), '2026-12-07');
+
+    expect(res.status).toBe(200);
+    const body = res.body as ScheduleResponse;
+    expect(body.importWarnings).toMatchObject([
+      {
+        level: 'WARNING',
+        code: 'NO_COTTAGE',
+        booking: {
+          externalRef: 'TEST0502/1',
+          arrivalDate: '2026-12-08',
+          departureDate: '2026-12-11',
+          roomType: 'STABLE',
+        },
+      },
+      {
+        level: 'WARNING',
+        code: 'NO_COTTAGE',
+        booking: {
+          externalRef: 'TEST0503/1',
+          arrivalDate: '2026-12-09',
+          departureDate: '2026-12-12',
+          roomType: 'PREMIUM_4',
+        },
+      },
+      { level: 'WARNING', code: 'UNKNOWN_COTTAGE' },
+    ]);
+    // Cottage 3 out on Thu 10, five regulars free: cleaned that day by the lowest id (R11). 13 gets no task (R3).
+    expect(
+      body.assignments.map((a) => [a.task.plannedDate, a.task.bookingRef, a.housekeeperIds]),
+    ).toEqual([['2026-12-10', 'TEST0501/1', ['H0']]]);
+    expect([body.carriedOver, body.shortfall]).toEqual([[], []]);
+  });
+
   it('returns warnings and notes together with the schedule', async () => {
     const res = await schedule(warningsSample, '2026-12-07');
 
