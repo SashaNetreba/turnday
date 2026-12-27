@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Turnday — weekly schedule v2</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F4F5F7}
+a{color:#1F4FB8}a:hover{color:#143A8A}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="font-family: Inter, system-ui, sans-serif; color: #14161A; min-height: 100vh; background: #F4F5F7">
+
+<header style="background: #14161A; color: #FFFFFF; padding: 0 32px; height: 56px; display: flex; align-items: center; gap: 32px; flex-wrap: wrap">
+<div style="font-weight: 800; font-size: 18px; letter-spacing: -0.01em">Turnday</div>
+<nav style="display: flex; gap: 20px; font-size: 14px; flex-wrap: wrap">
+<a href="#" style="color: #FFFFFF; font-weight: 600; text-decoration: none; border-bottom: 2px solid #FFFFFF; padding: 17px 0">Schedule</a>
+<a href="#" style="color: #B8BDC7; text-decoration: none; padding: 17px 0">Bookings</a>
+<a href="#" style="color: #B8BDC7; text-decoration: none; padding: 17px 0">Team &amp; availability</a>
+<a href="#" style="color: #B8BDC7; text-decoration: none; padding: 17px 0">Time reports</a>
+</nav>
+<div style="margin-left: auto; font-size: 13px; color: #B8BDC7">Manager</div>
+</header>
+
+<main style="max-width: 1440px; margin: 0 auto; padding: 24px 32px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+
+<div style="display: flex; align-items: center; gap: 16px; flex-wrap: wrap">
+<div style="display: flex; gap: 6px">
+<button aria-label="Previous week" style="width: 40px; height: 40px; border: 1px solid #C9CED6; background: #FFFFFF; border-radius: 8px; font-size: 18px; color: #14161A">‹</button>
+<button aria-label="Next week" style="width: 40px; height: 40px; border: 1px solid #C9CED6; background: #FFFFFF; border-radius: 8px; font-size: 18px; color: #14161A">›</button>
+</div>
+<div>
+<h1 style="margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -0.02em">Week of 30 Nov – 6 Dec 2026</h1>
+<div style="font-size: 13px; color: #555C69; margin-top: 2px">Bookings imported from RezLynx · Fri 27 Nov, 09:12</div>
+</div>
+<div style="margin-left: auto; display: flex; gap: 10px; flex-wrap: wrap">
+<button style="height: 40px; padding: 0 16px; border: 1px solid #C9CED6; background: #FFFFFF; border-radius: 8px; font-size: 14px; font-weight: 600; color: #14161A">Import RezLynx CSV</button>
+<button style="height: 40px; padding: 0 16px; border: none; background: #1F4FB8; border-radius: 8px; font-size: 14px; font-weight: 600; color: #FFFFFF">Publish schedule</button>
+</div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px">
+<div style="background: #FFFFFF; border: 1px solid #DDE1E7; border-radius: 10px; padding: 14px 16px">
+<div style="font-size: 12px; color: #555C69; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em">Cleans planned</div>
+<div style="font-size: 28px; font-weight: 800; margin-top: 4px">{{planned}}</div>
+</div>
+<div style="background: #FFF7E6; border: 1px solid #F2C97D; border-radius: 10px; padding: 14px 16px">
+<div style="font-size: 12px; color: #8A4B00; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em">Tight</div>
+<div style="font-size: 28px; font-weight: 800; margin-top: 4px; color: #8A4B00">3</div>
+</div>
+<div style="background: #FDECEC; border: 1px solid #F0A8A8; border-radius: 10px; padding: 14px 16px">
+<div style="font-size: 12px; color: #A11B1B; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em">At risk</div>
+<div style="font-size: 28px; font-weight: 800; margin-top: 4px; color: #A11B1B">2</div>
+</div>
+<div style="background: #14161A; border-radius: 10px; padding: 14px 16px; color: #FFFFFF">
+<div style="font-size: 12px; color: #C9CED6; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em">Shortfall · unresolved</div>
+<div style="font-size: 28px; font-weight: 800; margin-top: 4px">{{openShortfall}}</div>
+</div>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+
+<section style="flex: 999 1 720px; min-width: 0; background: #FFFFFF; border: 1px solid #DDE1E7; border-radius: 12px; overflow-x: auto">
+<div style="min-width: 900px">
+<div style="display: grid; grid-template-columns: 170px repeat(7, minmax(0, 1fr)); border-bottom: 1px solid #DDE1E7; background: #F8F9FB">
+<div style="padding: 12px 14px; font-size: 12px; font-weight: 700; color: #555C69; text-transform: uppercase; letter-spacing: 0.04em">Housekeeper</div>
+<sc-for list="{{days}}" as="d" hint-placeholder-count="7">
+<div style="padding: 10px 10px; border-left: 1px solid #ECEEF2">
+<div style="font-size: 14px; font-weight: 700">{{d.label}}</div>
+<div style="font-size: 12px; color: #555C69">{{d.meta}}</div>
+<div style="display: flex; flex-wrap: wrap; gap: 3px; margin-top: 6px">
+<sc-for list="{{d.chips}}" as="k" hint-placeholder-count="5">
+<span title="{{k.tip}}" style="width: 22px; height: 22px; box-sizing: border-box; border-radius: 4px; border: 1.5px {{k.bs}} {{k.bd}}; background: {{k.bg}}; color: {{k.fg}}; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center">{{k.num}}</span>
+</sc-for>
+</div>
+</div>
+</sc-for>
+</div>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="6">
+<div style="display: grid; grid-template-columns: 170px repeat(7, minmax(0, 1fr)); border-bottom: 1px solid #ECEEF2">
+<div style="padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; justify-content: center; background: {{r.headBg}}">
+<div style="font-size: 14px; font-weight: 700">{{r.name}}</div>
+<div style="font-size: 12px; color: #555C69">{{r.shifts}}</div>
+</div>
+<sc-for list="{{r.cells}}" as="c" hint-placeholder-count="7">
+<div style="padding: 8px; border-left: 1px solid #ECEEF2; min-height: 84px; box-sizing: border-box">
+<sc-if value="{{c.isWork}}" hint-placeholder-val="{{ true }}">
+<div style="border: 1.5px {{c.bs}} {{c.bd}}; background: {{c.bg}}; border-radius: 8px; padding: 7px 9px; display: flex; flex-direction: column; gap: 3px; height: 100%; box-sizing: border-box">
+<div style="display: flex; align-items: baseline; gap: 6px">
+<span style="font-size: 20px; font-weight: 800; line-height: 1; color: {{c.fg}}">{{c.num}}</span>
+<span style="font-size: 11px; font-weight: 600; color: {{c.sub}}">{{c.type}}</span>
+</div>
+<div style="font-size: 12px; color: {{c.sub}}; font-variant-numeric: tabular-nums">{{c.win}}</div>
+<sc-if value="{{c.isDone}}"><span style="align-self: flex-start; font-size: 11px; font-weight: 700; color: #0B5A31; background: #FFFFFF; border-radius: 4px; padding: 1px 6px">✓ Done {{c.doneAt}}</span></sc-if>
+<sc-if value="{{c.isRunning}}"><span style="align-self: flex-start; font-size: 11px; font-weight: 700; color: #FFFFFF; background: #1F4FB8; border-radius: 4px; padding: 1px 6px">● Cleaning since {{c.since}}</span></sc-if>
+<sc-if value="{{c.isTight}}"><span style="align-self: flex-start; font-size: 11px; font-weight: 700; color: #8A4B00; background: #FFE7B8; border-radius: 4px; padding: 1px 6px">Tight</span></sc-if>
+<sc-if value="{{c.showRisk}}"><span style="align-self: flex-start; font-size: 11px; font-weight: 700; color: #FFFFFF; background: #B42318; border-radius: 4px; padding: 1px 6px">At risk · {{c.riskNote}}</span><button style="align-self: flex-start; margin-top: 2px; font-size: 11px; font-weight: 700; color: #A11B1B; background: #FFFFFF; border: 1px solid #B42318; border-radius: 5px; padding: 4px 6px">+ 2nd person</button></sc-if>
+<sc-if value="{{c.isSeventh}}"><span style="align-self: flex-start; font-size: 11px; font-weight: 700; color: #FFFFFF; background: #14161A; border-radius: 4px; padding: 1px 6px">7th shift</span></sc-if>
+<sc-if value="{{c.isReservePending}}"><button onClick="{{c.confirm}}" style="margin-top: 2px; font-size: 11px; font-weight: 700; color: #FFFFFF; background: #5B3CC4; border: none; border-radius: 5px; padding: 5px 6px">Confirm call</button></sc-if>
+<sc-if value="{{c.isReserveOk}}"><span style="align-self: flex-start; font-size: 11px; font-weight: 700; color: #4B2FA6">✓ Call confirmed</span></sc-if>
+</div>
+</sc-if>
+<sc-if value="{{c.isOff}}"><div style="height: 100%; min-height: 68px; border-radius: 8px; background: repeating-linear-gradient(135deg, #F1F2F5 0 6px, #E8EAEE 6px 12px); display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; color: #555C69">Off</div></sc-if>
+<sc-if value="{{c.isEmpty}}"><div style="height: 100%; min-height: 68px; display: flex; align-items: center; justify-content: center; font-size: 13px; color: #9AA0AB">—</div></sc-if>
+</div>
+</sc-for>
+</div>
+</sc-for>
+<div style="display: grid; grid-template-columns: 170px repeat(7, minmax(0, 1fr)); border-top: 2px solid #B42318; background: #FFF8F7">
+<div style="padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; justify-content: center">
+<div style="font-size: 14px; font-weight: 800; color: #A11B1B">Not covered</div>
+<div style="font-size: 12px; color: #555C69">{{uncoveredCount}} cleans without a person</div>
+</div>
+<sc-for list="{{notCovered}}" as="n" hint-placeholder-count="7">
+<div style="padding: 8px; border-left: 1px solid #F3D9D6; min-height: 84px; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px">
+<sc-for list="{{n.items}}" as="u" hint-placeholder-count="1">
+<div style="border: 1.5px solid #B42318; background: #FFFFFF; border-radius: 8px; padding: 7px 9px; display: flex; flex-direction: column; gap: 3px">
+<div style="display: flex; align-items: baseline; gap: 6px">
+<span style="font-size: 20px; font-weight: 800; line-height: 1; color: #A11B1B">{{u.num}}</span>
+<span style="font-size: 11px; font-weight: 600; color: #3E4450">{{u.type}}</span>
+</div>
+<div style="font-size: 11px; color: #3E4450; line-height: 1.3">{{u.note}}</div>
+<sc-if value="{{u.isRisk}}"><span style="align-self: flex-start; font-size: 11px; font-weight: 700; color: #FFFFFF; background: #B42318; border-radius: 4px; padding: 1px 6px">At risk · {{u.riskNote}}</span></sc-if>
+<span style="align-self: flex-start; font-family: ui-monospace, Menlo, monospace; font-size: 10px; font-weight: 700; color: #FFFFFF; background: #14161A; border-radius: 4px; padding: 1px 5px">{{u.code}}</span>
+<sc-if value="{{u.canSeventh}}"><button onClick="{{u.seventh}}" style="margin-top: 2px; font-size: 11px; font-weight: 700; color: #FFFFFF; background: #14161A; border: none; border-radius: 5px; padding: 5px 6px">7th shift…</button></sc-if>
+</div>
+</sc-for>
+<sc-for list="{{n.carried}}" as="v" hint-placeholder-count="0">
+<div style="border: 1.5px dashed #8A909C; border-radius: 8px; padding: 7px 9px; font-size: 12px; color: #3E4450; background: #FFFFFF"><b style="font-size: 16px; color: #14161A">{{v.num}}</b> → {{v.to}}</div>
+</sc-for>
+</div>
+</sc-for>
+</div>
+</div>
+<div style="display: flex; gap: 18px; flex-wrap: wrap; padding: 12px 14px; font-size: 12px; color: #3E4450; border-top: 1px solid #ECEEF2; background: #F8F9FB">
+<span><b>Stable</b> 4 h 30 min · cottages 1–10</span>
+<span><b>Premium</b> 5 h · 11, 12, 15</span>
+<span>Window = guests out → next guests in</span>
+<span style="color: #8A4B00; font-weight: 600">Tight: no spare time</span>
+<span style="color: #A11B1B; font-weight: 600">At risk: window shorter than one person needs (with or without a person)</span>
+<span style="color: #4B2FA6; font-weight: 600">Dashed: reserve</span>
+<span style="color: #0B5A31; font-weight: 700">Green: cleaned (Stop pressed)</span>
+<span style="color: #1F4FB8; font-weight: 600">Blue: cleaning now</span>
+<span style="display: flex; align-items: center; gap: 5px"><span style="width: 12px; height: 12px; border-radius: 3px; background: #14161A"></span>Day strip: covered</span>
+<span style="display: flex; align-items: center; gap: 5px"><span style="width: 12px; height: 12px; border-radius: 3px; background: #0B6B3A"></span>cleaned</span>
+<span style="display: flex; align-items: center; gap: 5px"><span style="width: 12px; height: 12px; border-radius: 3px; border: 1.5px solid #B42318; box-sizing: border-box"></span>not covered</span>
+<span style="display: flex; align-items: center; gap: 5px"><span style="width: 12px; height: 12px; border-radius: 3px; border: 1.5px dashed #8A909C; box-sizing: border-box"></span>carried over</span>
+</div>
+</section>
+
+<aside style="flex: 1 1 340px; display: flex; flex-direction: column; gap: 12px">
+<div style="background: #FFFFFF; border: 1px solid #DDE1E7; border-radius: 12px; padding: 16px">
+<div style="display: flex; align-items: baseline; justify-content: space-between">
+<h2 style="margin: 0; font-size: 17px; font-weight: 800">Shortfall</h2>
+<span style="font-size: 12px; color: #555C69">not enough people</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px; margin-top: 12px">
+<sc-for list="{{shortfall}}" as="s" hint-placeholder-count="3">
+<div style="border: 1px solid #DDE1E7; border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 6px; background: {{s.bg}}">
+<div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap">
+<span style="font-family: ui-monospace, Menlo, monospace; font-size: 11px; font-weight: 700; color: #FFFFFF; background: #14161A; border-radius: 4px; padding: 2px 6px">{{s.code}}</span>
+<span style="font-size: 13px; color: #555C69">{{s.when}}</span>
+</div>
+<div style="font-size: 15px; font-weight: 700">{{s.cottage}}</div>
+<div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12px; color: #3E4450">{{s.win}}<sc-if value="{{s.isRisk}}"><span style="font-size: 11px; font-weight: 700; color: #FFFFFF; background: #B42318; border-radius: 4px; padding: 1px 6px">At risk · {{s.riskNote}}</span></sc-if></div>
+<div style="font-size: 13px; color: #3E4450; line-height: 1.4">{{s.detail}}</div>
+<sc-if value="{{s.canSeventh}}">
+<div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 2px">
+<button onClick="{{s.seventh}}" style="height: 36px; padding: 0 12px; border: none; background: #14161A; color: #FFFFFF; border-radius: 7px; font-size: 13px; font-weight: 700">Put Housekeeper B on 7th shift</button>
+<span style="font-size: 11px; color: #555C69; border: 1px solid #C9CED6; border-radius: 4px; padding: 1px 5px">after MVP</span>
+</div>
+</sc-if>
+<sc-if value="{{s.resolved}}">
+<div style="display: flex; gap: 10px; align-items: center; font-size: 13px; font-weight: 600; color: #1D6B3A">✓ Housekeeper B on 7th shift <button onClick="{{s.undo}}" style="border: none; background: none; color: #1F4FB8; font-size: 13px; font-weight: 600; text-decoration: underline; padding: 0">Undo</button></div>
+</sc-if>
+</div>
+</sc-for>
+</div>
+</div>
+<div style="background: #FFFFFF; border: 1px solid #DDE1E7; border-radius: 12px; padding: 16px">
+<h2 style="margin: 0; font-size: 15px; font-weight: 800">Carried over to next week</h2>
+<div style="margin-top: 8px; font-size: 13px; color: #3E4450; line-height: 1.5"><b>Cottage 6</b> (stable) → Mon 7 Dec. Next guests arrive Tue 8 Dec, so it can wait.</div>
+</div>
+</aside>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1500}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const st = this.state || {};
+    const seventh = !!st.seventh;
+    const reserveOk = !!st.reserveOk;
+    const W = (num, win, extra) => Object.assign({ kind: 'work', num: String(num), win: win }, extra || {});
+    const O = { kind: 'off' }, E = { kind: 'empty' };
+    const std = '10:00 → 16:00';
+    const data = [
+      { name: 'Housekeeper A', cells: [W(3, std, { done: '10:04–14:31' }), W(11, std), W(5, std), W(1, std), W(12, '11:00 → 16:00', { tight: 1 }), O, O] },
+      { name: 'Housekeeper B', cells: [W(7, std, { since: '10:06' }), W(2, std), W(15, '12:00 → 15:00', { risk: '3 h of 5 h' }), W(6, std), W(8, std), W(4, std), seventh ? W(11, std, { seventh: 1 }) : O] },
+      { name: 'Housekeeper C', cells: [W(12, std, { done: '10:02–15:05' }), W(9, std), O, W(10, std), W(2, std), W(15, std), O] },
+      { name: 'Housekeeper D', cells: [W(1, std), O, W(3, std), W(11, '10:00 → 15:00', { tight: 1 }), W(9, std), E, W(7, std)] },
+      { name: 'Housekeeper E', cells: [W(10, std), W(4, std), W(6, std), O, W(15, std), W(8, '10:00 → 14:30', { tight: 1 }), O] },
+      { name: 'Reserve', reserve: 1, cells: [E, E, E, E, W(5, std, { reserve: 1 }), E, E] }
+    ];
+    const prem = { '11': 1, '12': 1, '15': 1 };
+    let planned = 0;
+    const rows = data.map((r) => {
+      const n = r.cells.filter((c) => c.kind === 'work').length;
+      planned += n;
+      return {
+        name: r.name,
+        headBg: r.reserve ? '#F4F0FF' : '#FFFFFF',
+        shifts: r.reserve ? 'Called only when needed' : (n + ' / 6 shifts'),
+        cells: r.cells.map((c) => ({
+          isWork: c.kind === 'work', isOff: c.kind === 'off', isEmpty: c.kind === 'empty',
+          num: c.num, win: c.win,
+          type: c.num ? (prem[c.num] ? 'Premium' : 'Stable') : '',
+          isTight: !!c.tight && !c.done, isRisk: !!c.risk, showRisk: !!c.risk && !c.done, isDone: !!c.done, doneAt: c.done || '', isRunning: !!c.since, since: c.since || '', fg: c.done ? '#FFFFFF' : '#14161A', sub: c.done ? '#E3F3E9' : '#3E4450', riskNote: c.risk || '', isSeventh: !!c.seventh,
+          isReservePending: !!c.reserve && !reserveOk, isReserveOk: !!c.reserve && reserveOk,
+          bg: c.done ? '#0B6B3A' : c.since ? '#EEF3FD' : c.risk ? '#FDECEC' : c.tight ? '#FFF7E6' : c.reserve ? '#F4F0FF' : '#FFFFFF',
+          bd: c.done ? '#0B6B3A' : c.since ? '#1F4FB8' : c.risk ? '#B42318' : c.tight ? '#E0A23B' : c.reserve ? '#7A5AF8' : '#C9CED6',
+          bs: c.reserve ? 'dashed' : 'solid',
+          confirm: () => this.setState({ reserveOk: true })
+        }))
+      };
+    });
+    const dayNames = ['Mon 30 · Today', 'Tue 1', 'Wed 2', 'Thu 3', 'Fri 4', 'Sat 5', 'Sun 6'];
+    const unc = { 0: [{ num: '9', code: 'DEADLINE_PASSED', note: 'From last week · guests Mon 12:00' }], 4: [{ num: '3', code: 'NO_STAFF', note: 'Late checkout 12:00 → in 16:00', risk: '4 h of 4 h 30' }], 6: seventh ? [] : [{ num: '11', code: 'WEEKLY_LIMIT', weekly: 1, note: '10:00 → 16:00' }] };
+    const carried = { 6: [{ num: '6', to: 'Mon 7 Dec' }] };
+    let uncoveredCount = 0;
+    const notCovered = dayNames.map((_, i) => {
+      const items = (unc[i] || []).map((u) => ({
+        num: u.num, code: u.code, type: prem[u.num] ? 'Premium' : 'Stable', note: u.note || '', isRisk: !!u.risk, riskNote: u.risk || '',
+        canSeventh: !!u.weekly, seventh: () => this.setState({ seventh: true })
+      }));
+      uncoveredCount += items.length;
+      return { items: items, carried: carried[i] || [] };
+    });
+    const chip = (num, kind) => ({
+      num: num,
+      tip: 'Cottage ' + num + (kind === 'done' ? ' · cleaned' : kind === 'ok' ? ' · covered' : kind === 'no' ? ' · not covered' : ' · carried over'),
+      bg: kind === 'done' ? '#0B6B3A' : kind === 'ok' ? '#14161A' : '#FFFFFF',
+      fg: kind === 'ok' || kind === 'done' ? '#FFFFFF' : kind === 'no' ? '#A11B1B' : '#555C69',
+      bd: kind === 'done' ? '#0B6B3A' : kind === 'ok' ? '#14161A' : kind === 'no' ? '#B42318' : '#8A909C',
+      bs: kind === 'carried' ? 'dashed' : 'solid'
+    });
+    const days = dayNames.map((label, i) => {
+      const okCells = rows.filter((r) => r.cells[i].isWork).map((r) => r.cells[i]);
+      const ok = okCells.map((c) => c.num);
+      const no = (unc[i] || []).map((u) => u.num);
+      const cv = (carried[i] || []).map((c) => c.num);
+      const all = okCells.map((c) => chip(c.num, c.isDone ? 'done' : 'ok')).concat(no.map((n) => chip(n, 'no')), cv.map((n) => chip(n, 'carried')))
+        .sort((a, b) => Number(a.num) - Number(b.num));
+      const due = ok.length + no.length;
+      return { label: label, meta: ok.length + ' of ' + due + ' covered' + (i >= 5 ? ' · weekend' : ''), chips: all };
+    });
+    const shortfall = [
+      { code: 'DEADLINE_PASSED', when: 'Mon 30 Nov', cottage: 'Cottage 9 · Stable', win: 'Carried over from last week · next guests Mon 12:00', detail: 'Too late even first thing Monday: a 4 h 30 min clean can’t finish before 12:00.' },
+      { code: 'NO_STAFF', when: 'Fri 4 Dec', cottage: 'Cottage 3 · Stable', win: 'Late checkout Fri 12:00 → next guests Fri 16:00', detail: 'No one free on Fri, and it can’t wait: next guests arrive the same day.', risk: '4 h of 4 h 30 min' },
+      { code: 'WEEKLY_LIMIT', when: 'Sun 6 Dec', cottage: 'Cottage 11 · Premium', win: 'Guests out Sun 10:00 → next guests Sun 16:00', detail: 'Can’t wait until Monday. Housekeeper B is free but already has 6 shifts; everyone else needs their day off.', weekly: 1 }
+    ].map((s) => ({
+      code: s.code, when: s.when, cottage: s.cottage, detail: s.detail, win: s.win, isRisk: !!s.risk, riskNote: s.risk || '',
+      canSeventh: !!s.weekly && !seventh, resolved: !!s.weekly && seventh,
+      bg: s.weekly && seventh ? '#F0F8F3' : '#FFFFFF',
+      seventh: () => this.setState({ seventh: true }),
+      undo: () => this.setState({ seventh: false })
+    }));
+    return { rows: rows, days: days, shortfall: shortfall, planned: planned, openShortfall: seventh ? 2 : 3, notCovered: notCovered, uncoveredCount: uncoveredCount };
+  }
+}
+</script>
+</body>
+</html>
