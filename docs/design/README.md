@@ -20,6 +20,9 @@ The screens Turnday is built towards. Take colours, type, spacing and structure 
 - **"Manager" in the header:** comes with the login (TURN-10).
 - **The four summary cards:** TURN-11.
 - **Days off:** a day without a clean shows "—", also a day off: the API doesn't send days off yet.
+- **Side column and paddings:** 300 px instead of 340, a narrower name column and tighter cells, so that all seven days are in
+  view beside the panels from 1280 px. On a narrower page the panels go under the grid. Where the week still doesn't fit, the
+  grid scrolls sideways, with a shadow on its right edge while more days follow.
 - **"Deferred" badge:** not in the mockup. It marks a clean done on a later day than the guests leave.
 - **The "—" in empty cells:** the mockup's `#9AA0AB` on white has a contrast of 2.63, below the 4.5 of WCAG AA. The app
   uses the muted text colour `#555C69` (6.73).

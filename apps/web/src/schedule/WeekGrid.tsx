@@ -1,5 +1,5 @@
 import type { CleaningTask } from '@turnday/domain';
-import { useId, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 
 import { Badge } from '../components/Badge';
 import { COTTAGE_TYPES, dayLabel, longDayLabel, windowLabel } from './labels';
@@ -17,13 +17,7 @@ export function WeekGrid({ schedule }: { schedule: ScheduleResponse }) {
   const notCovered = schedule.shortfall.length;
   return (
     <div className="week">
-      {/* Focusable, so that the box can be scrolled with the keyboard. */}
-      <div
-        className="week-scroll"
-        role="region"
-        aria-label="Cleaning schedule, scrolls sideways"
-        tabIndex={0}
-      >
+      <ScrollBox>
         <table className="week-grid">
           <caption className="visually-hidden">Cleaning schedule</caption>
           <thead>
@@ -94,10 +88,51 @@ export function WeekGrid({ schedule }: { schedule: ScheduleResponse }) {
             </tr>
           </tbody>
         </table>
-      </div>
+      </ScrollBox>
       <Legend />
     </div>
   );
+}
+
+/** The grid's own box: on a page too narrow for the week it scrolls, with a shadow on the right while more days follow. */
+function ScrollBox({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const more = useMoreToTheRight(box);
+  return (
+    <div className="week-frame">
+      {/* Focusable, so that the box can be scrolled with the keyboard. */}
+      <div
+        ref={box}
+        className="week-scroll"
+        role="region"
+        aria-label="Cleaning schedule, scrolls sideways"
+        tabIndex={0}
+      >
+        {children}
+      </div>
+      {more && <div className="week-more" aria-hidden="true" />}
+    </div>
+  );
+}
+
+/** Whether part of the content is still hidden on the right; follows scrolling and the box's size. */
+function useMoreToTheRight(ref: RefObject<HTMLElement | null>): boolean {
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    const box = ref.current;
+    if (box === null) return;
+    const update = (): void => {
+      setMore(box.scrollWidth - box.clientWidth - box.scrollLeft > 1);
+    };
+    const size = new ResizeObserver(update); // also calls once at the start
+    size.observe(box);
+    box.addEventListener('scroll', update, { passive: true });
+    return () => {
+      size.disconnect();
+      box.removeEventListener('scroll', update);
+    };
+  }, [ref]);
+  return more;
 }
 
 /** The name alone is the header; the note is its description, so it isn't repeated with every cell. */

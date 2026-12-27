@@ -27,6 +27,7 @@
   --color-border-strong: #c9ced6;
   --color-border-field: #7a8290;
   --color-border-dashed: #8a909c;
+  --color-edge-shadow: rgb(20 22 26 / 35%);
 
   /* Roles: text, fill (-bg), and a stronger tone for borders and filled badges */
   --color-accent: #1f4fb8;
@@ -406,7 +407,7 @@ th {
 
 .schedule {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
+  grid-template-columns: minmax(0, 1fr) 300px;
   align-items: start;
   gap: var(--space-20);
 }
@@ -417,7 +418,7 @@ th {
   gap: var(--space-12);
 }
 
-/* Below this width the panels go under the grid. From here to 1440px the grid scrolls in its box beside them. */
+/* Below this width the panels go under the grid. From here up, all seven days fit beside them. */
 @media (max-width: 1279px) {
   .schedule {
     grid-template-columns: minmax(0, 1fr);
@@ -429,6 +430,21 @@ th {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-panel);
   background: var(--color-surface);
+}
+
+.week-frame {
+  position: relative;
+}
+
+/* On the right edge while more days follow: only on a page too narrow for the whole week. */
+.week-more {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: var(--space-24);
+  background: linear-gradient(to left, var(--color-edge-shadow), transparent);
+  pointer-events: none;
 }
 
 /* Positioned, so that the texts for screen readers scroll with the grid and don't widen the page. */
@@ -443,26 +459,26 @@ th {
 
 .week-grid {
   width: 100%;
-  min-width: 1008px; /* a day is then wide enough for DEADLINE_PASSED on one line */
+  min-width: 876px; /* a day is then just wide enough for DEADLINE_PASSED on one line */
   border-collapse: separate;
   border-spacing: 0;
   table-layout: fixed;
 }
 
 .week-grid th:first-child {
-  width: 140px;
+  width: 126px;
 }
 
 .week-grid th,
 .week-grid td {
-  padding: var(--space-8) var(--space-6);
+  padding: var(--space-8) var(--space-4);
   border-bottom: 1px solid var(--color-border-row);
   border-left: 1px solid var(--color-border-row);
   vertical-align: top;
 }
 
 .week-grid tr > th:first-child {
-  padding: var(--space-10) var(--space-12);
+  padding: var(--space-10) var(--space-8);
   border-left: 0;
 }
 
@@ -476,7 +492,7 @@ th {
 }
 
 .week-grid thead .week-day {
-  padding: var(--space-10) var(--space-6) 0;
+  padding: var(--space-10) var(--space-4) 0;
   border-bottom: 0;
   border-left: 1px solid var(--color-border-row);
   color: var(--color-text);
@@ -494,7 +510,7 @@ th {
 
 .week-name {
   color: var(--color-text);
-  font-size: var(--text-14);
+  font-size: var(--text-13);
 }
 
 .week-note {
@@ -567,7 +583,7 @@ th {
 /* ---------- One clean in the grid ---------- */
 
 .clean {
-  padding: var(--space-6);
+  padding: var(--space-6) var(--space-4);
   border: 1.5px solid var(--color-border-strong);
   border-radius: var(--radius-control);
   background: var(--color-surface);
@@ -623,6 +639,7 @@ th {
 .clean--not-covered .badge--code {
   padding: 1px 2px;
   font-size: var(--text-10);
+  letter-spacing: -0.04em;
 }
 
 .clean--carried {

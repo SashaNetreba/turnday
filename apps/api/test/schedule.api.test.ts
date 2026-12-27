@@ -113,10 +113,11 @@ describe('POST /api/schedule — CSV upload + week start → schedule (ADR 0006)
     ]);
   });
 
-  it('R9a: returns the most shifts one person may have in the week: 6', async () => {
+  it('returns the most shifts one person may have in the week: 6', async () => {
     const res = await schedule(sample, '2026-11-09');
 
     expect(res.status).toBe(200);
+    // R9a
     expect((res.body as ScheduleResponse).maxShifts).toBe(6);
   });
 

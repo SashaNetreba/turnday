@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 
 import { shortfallByReason, showMadeUpSchedule } from './made-up-schedule.js';
 import { busy, noCottage, showSchedule } from './show-schedule.js';
@@ -56,10 +56,10 @@ test.describe('the week grid', () => {
     await expect(rows.nth(6)).toHaveAccessibleDescription('3 cleans without a person');
   });
 
-  test('R9a: under each name are the shifts this week and the limit of 6', async ({ page }) => {
+  test('under each name are the shifts this week and the limit of 6', async ({ page }) => {
     await showSchedule(page, '2026-11-16', busy);
 
-    // H0 cleans cottage 2 on Monday and cottage 9 on Tuesday; H1 only cottage 3.
+    // The limit is R9a's. H0 cleans cottage 2 on Monday and cottage 9 on Tuesday; H1 only cottage 3.
     const row = (name: string) => weekGrid(page).getByRole('rowheader', { name, exact: true });
     await expect(row('Housekeeper H0')).toHaveAccessibleDescription('2 / 6 shifts');
     await expect(row('Housekeeper H1')).toHaveAccessibleDescription('1 / 6 shifts');
@@ -153,9 +153,64 @@ test.describe('the week grid', () => {
       }
     });
 
-  test('the panels are beside the grid from 1280 px, where the grid scrolls in its own box, and under it below that', async ({
+  // 1280: the narrowest page with the panels beside the grid. 1440: the mockup's width.
+  for (const width of [1280, 1440])
+    test(`all seven days are in view on a page ${String(width)} px wide, and no text is cut off`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await showMadeUpSchedule(page);
+
+      const box = page.getByRole('region', { name: 'Cleaning schedule, scrolls sideways' });
+      await expect(box.getByRole('columnheader')).toHaveCount(8);
+      const result = await box.evaluate((el) => {
+        const view = el.getBoundingClientRect();
+        const cells = [...el.querySelectorAll('th, td')];
+        const name = (part: Element): string =>
+          `${part.tagName}.${part.className}: ${part.textContent}`;
+        const outside = cells.filter((cell) => {
+          const { left, right } = cell.getBoundingClientRect();
+          return left < view.left - 0.5 || right > view.right + 0.5;
+        });
+        // Inline parts have no box of their own (clientWidth 0); the texts for screen readers are cut off on purpose.
+        const cut = cells
+          .flatMap((cell) => [cell, ...cell.querySelectorAll('*')])
+          .filter((part) => part.closest('.visually-hidden') === null && part.clientWidth > 0)
+          .filter((part) => part.scrollWidth > part.clientWidth);
+        return { cells: cells.length, outside: outside.map(name), cut: cut.map(name) };
+      });
+      // Housekeeper and 7 days, 7 day strips, then 7 rows of 8.
+      expect(result).toEqual({ cells: 8 + 7 + 7 * 8, outside: [], cut: [] });
+      await expect(page.locator('.week-more')).toHaveCount(0);
+    });
+
+  test('on a narrow screen a shadow on the right edge says that more days follow, until Sunday is in view', async ({
     page,
   }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await showMadeUpSchedule(page);
+
+    const box = page.getByRole('region', { name: 'Cleaning schedule, scrolls sideways' });
+    const shadow = page.locator('.week-more');
+    await expect(shadow).toBeVisible();
+    await expect(shadow).toHaveCSS('background-image', /gradient/);
+    const right = async (part: Locator) => {
+      const rect = await part.boundingBox();
+      return (rect?.x ?? NaN) + (rect?.width ?? NaN);
+    };
+    expect(Math.abs((await right(shadow)) - (await right(box)))).toBeLessThanOrEqual(1);
+
+    await box.evaluate((el) => {
+      el.scrollLeft = el.scrollWidth;
+    });
+    await expect(shadow).toHaveCount(0);
+    await box.evaluate((el) => {
+      el.scrollLeft = 0;
+    });
+    await expect(shadow).toBeVisible();
+  });
+
+  test('the panels are beside the grid from 1280 px, and under it below that', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await showMadeUpSchedule(page);
 
@@ -173,15 +228,6 @@ test.describe('the week grid', () => {
     const wide = await place();
     expect(wide.shortfall.x).toBeGreaterThanOrEqual(wide.grid.x + wide.grid.width);
     expect(wide.carried.x).toBe(wide.shortfall.x);
-    // Everything can be reached: the box scrolls to Sunday, the page itself has nothing to scroll to.
-    const sunday = weekGrid(page).getByRole('columnheader', { name: 'Sunday 13 Dec' });
-    await box.evaluate((el) => {
-      el.scrollLeft = el.scrollWidth;
-    });
-    const end = await sunday.boundingBox();
-    expect((end?.x ?? NaN) + (end?.width ?? NaN)).toBeLessThanOrEqual(
-      wide.grid.x + wide.grid.width + 1,
-    );
     const pageOverflow = await page
       .locator('html')
       .evaluate((el) => el.scrollWidth - el.clientWidth);
