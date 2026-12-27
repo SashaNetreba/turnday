@@ -25,10 +25,11 @@ CI then runs `pnpm test:matrix` and fails if the committed `docs/traceability.md
 The `api` and `e2e` CI jobs run `pnpm test:api` and `pnpm test:e2e`; pre-push runs `pnpm test:api` locally.
 The `gitleaks` CI job runs the self-test and scans the history and the files.
 
-API and E2E test titles carry no rule IDs: the matrix reads only the domain test report, so an ID there would credit
-nothing. The API-only policy (Monday week start, ADR 0006) and the import warnings (domain-model §8) are covered there and
-in the importer's tests, not in the matrix. The findings of R17 are tested in the domain; their messages, their place before
-the other warnings and the two required export dates are tested at the API and E2E levels.
+API and E2E test titles carry no rule IDs: the matrix reads only the domain and importer test reports, so an ID there would
+credit nothing. The API-only policy (Monday week start, ADR 0006) is covered there, not in the matrix. The import warnings
+without a rule ID (domain-model §8) are covered there and in the importer's tests; the matrix lists the importer's tests
+without an ID under "Tests without a rule or invariant". The findings of R17 are tested in the domain; their messages, their
+place before the other warnings and the two required export dates are tested at the API and E2E levels.
 
 ## Secrets and guest data
 
@@ -129,7 +130,7 @@ TypeScript file directly with Node's built-in type stripping. `.nvmrc` stays on 
 | One domain test file | `pnpm --filter @turnday/domain test test/rules/R5a.time-overrides.test.ts` | no `--` before the file: with it, every file runs |
 | Domain coverage | `pnpm --filter @turnday/domain test:coverage` | line/branch coverage, not mutation |
 | Architecture | `pnpm arch` | |
-| Traceability matrix | `pnpm test:matrix` | runs the domain tests, writes `docs/traceability.md`; commit the result |
+| Traceability matrix | `pnpm test:matrix` | runs the domain and importer tests, writes `docs/traceability.md`; commit the result |
 | Importer (integration on the sample) | `pnpm --filter @turnday/rezlynx-csv test` | also part of `pnpm test` |
 | API | `pnpm test:api` | Supertest, no Docker |
 | E2E | `pnpm test:e2e` | once per machine first: `pnpm --filter @turnday/e2e e2e:install` |
