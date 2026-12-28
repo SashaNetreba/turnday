@@ -89,7 +89,21 @@ Hard rules:
 - The guard also blocks commands that discard work (git reset, restore, checkout, switch -f, clean, stash drop/clear,
   branch -D); ask the user to run them in their own terminal. Switch branches with `git switch`. It blocks Bash
   writes into `.git/` and into the files the gate depends on (`.claude/`, `lefthook.yml`, `.github/`, …): change
-  those with the Edit tool, which asks the user.
+  those with the Edit tool, which asks the user. Deleting or moving them is blocked too, also with `git rm`, `git mv`
+  or node and python code.
+- `rm`, `mv`, `cp` and `unlink` on repo files ask the user: by an ask rule, or by the guard where no rule matches
+  (`bash -c`, `find -exec`, `xargs`, `/bin/rm`, a script file outside the repo). `find … -exec rm` and
+  `find … -delete` are blocked when a start path is or contains protected files (`find . …`): the guard can't tell which
+  files `find` will match. Start in a narrower folder.
+- Change repo files with the Edit or Write tool, or with a package script (`pnpm format`, `pnpm test:matrix`), never
+  from the shell. The guard blocks the usual ways to write one: redirections, heredocs, `tee`, `sed -i`, `perl -i`,
+  `dd`, `truncate`, `rsync`, `install`, `patch`, `git apply`, git's `--output`, and node, python or shell code, also in
+  a script file outside the repo.
+  - Write logs and other output to the scratchpad, with absolute paths.
+  - If the guard can't tell where a write goes or can't read a script, it asks the user (in auto mode it blocks). That
+    includes every perl, ruby or awk script file outside the repo: the guard doesn't read those languages.
+  - The guard catches habits and mistakes; it is no sandbox. "Not detected" in `tools/claude-hooks/src/guard.ts` lists
+    known ways past it, also for `git push` and the hooks. Not being blocked is no permission.
 
 ## Before every commit
 

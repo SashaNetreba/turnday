@@ -1,7 +1,7 @@
-// Decides whether a Bash command Claude Code wants to run must be blocked: git push (the user pushes), any way
-// of bypassing the git hooks (CLAUDE.md: hooks are never bypassed), and git commands that discard work
-// (reset, restore, checkout, switch -f, clean, stash drop/clear, branch -D: the user runs those), and Bash writes
-// into .git/ or into the files that guard the workflow (those go through the Edit tool, which asks the user).
+// Decides whether a Bash command Claude Code wants to run must be blocked or needs the user's OK. It looks for git push
+// (the user pushes), the usual ways to bypass the git hooks (CLAUDE.md: hooks are never bypassed), git commands that
+// discard work (reset, restore, checkout, switch -f, clean, stash drop/clear, branch -D: the user runs those), and Bash
+// writes into .git/ or into repo files (those go through the Edit tool). It is no sandbox: see "Not detected" below.
 //
 // Claude Code permission rules match the command text only, so `git -C . push` slips past `Bash(git push *)`.
 // This module parses the shell command instead: it splits it into simple commands (also inside $(…), `…`, <(…),
@@ -758,12 +758,35 @@ function checkAssignment(name: string, value: string): GuardResult {
 //
 // A perl, ruby or awk script file outside the repo asks as well, because the guard doesn't read those languages.
 //
-// Not detected: compiled programs, modules a script imports, perl and ruby code on stdin, sed's own `w file`,
-// archives (tar x, unzip), sort -o, editors (ed, vim -c), code piped into an interpreter (`cat x | bash`), a symlink
-// made and used in the same command, and a `cd` that never takes effect (`false && cd /tmp; echo x > f`).
-//
 // Content for any other repo file is blocked as well: in TURN-51 a heredoc changed styles.css without a review.
-// cp, mv and rm only have ask rules, and touch, mkdir, chmod and ln write no content.
+// rm, mv, cp and unlink ask: by an ask rule in .claude/settings.json, or by the guard where no rule matches.
+//
+// Not detected. The guard only sees the command's text, so this list can't be complete. For these commands only Claude
+// Code's own permission rules and prompts apply. TURN-55 evaluates a sandbox (limits set by the OS) for them.
+//
+// - Commands put together at run time: `git $(echo push)`, `$'git' push`, `bash -c "$X"`, `echo push | xargs git`,
+//   `alias g='git push'; g`. Their text exists only when they run.
+// - Code from a pipe: `cat x | bash`. The guard doesn't know what the pipe carries.
+// - Languages it doesn't read: osascript, php, deno, bun, fish, tcsh; perl and ruby on stdin. In perl, ruby and awk
+//   one-liners it knows a few write calls, but not `unlink`, backticks or a pipe to another command.
+// - What a program does by itself: compiled programs, make, package scripts, modules a script loads (import,
+//   `node -r`), git aliases and git settings that run a command (`git -c core.pager=…`).
+// - Unusual calls in node and python: `pty.spawn`, `os.posix_spawn`, `process.binding`, or a call under another name.
+// - Wrappers it doesn't know: setsid, watch, parallel, script, caffeinate, coproc, doas, su -c, ssh, gtimeout, and in
+//   git `submodule foreach`, `rebase --exec` and `bisect run`. Each one needs its own parsing.
+// - Other ways to publish or to skip the hooks: gh, `git send-pack`, `git commit-tree`, GIT_CONFIG_PARAMETERS,
+//   GIT_CONFIG_GLOBAL, GIT_DIR, `npm exec lefthook uninstall`. There is no end to such a list.
+// - Programs with their own way to write or delete: sed's `w file`, `sort -o`, `curl -o`, `find -fprint`, tar, unzip,
+//   zip -m, gzip, split, ditto, editors (ed, vim -c), `git archive -o`, `git format-patch -o`, and files named to
+//   `git rm` as `:/path` or with --pathspec-from-file. Each program has its own options.
+// - A file system that changes while the command runs: a symlink made and then used, or a `cd` that never takes effect
+//   (`false && cd /tmp; echo x > f`). The guard looks before the command starts and assumes that every part runs.
+// - Reading and the network: `cat .env`, `bash -c "curl …"`, `bash -c "rm -rf …"` outside the repo. The guard is about
+//   changes to the repo; the deny rules match only the text at the start of a command.
+//
+// Allowed, for files that aren't protected: touch, mkdir, rmdir, chmod and ln (they write no content, but `ln -sf` can
+// replace a file), and deleting with `git rm` or a script (git has the committed version, not uncommitted changes).
+// Also allowed: git commands that bring in commits or stashes (merge, pull, rebase, cherry-pick, revert, stash pop).
 
 // Kept in step with the Edit ask rules in .claude/settings.json by a test in guard.test.ts.
 export const PROTECTED_DIRS = ['.claude', '.github', 'tools/claude-hooks', 'tools/gitleaks'];
