@@ -10,7 +10,7 @@
     "e2e:install": "playwright install chromium"
   },
   "devDependencies": {
-    "@playwright/test": "^1.66.0",
+    "@playwright/test": "^1.66.1",
     "@turnday/domain": "workspace:*",
     "@types/node": "^22.20.8",
     "allure-playwright": "^3.16.0"
