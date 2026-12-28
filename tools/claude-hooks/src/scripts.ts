@@ -16,6 +16,8 @@ interface WriteCall {
   path: number | 'receiver';
   /** Which argument is the mode; the call only writes with a mode like `w` or `r+`. */
   mode?: number;
+  /** Only counts on a `Path(…)`: strings have a `replace` too. */
+  onPath?: true;
 }
 
 const NODE_FS = String.raw`\b(?:fs|fsp|fsPromises|promises)\.`;
@@ -38,6 +40,26 @@ const WRITE_CALLS: Record<Language, WriteCall[]> = {
     { call: /\.(?:write_text|write_bytes)\s*\(/g, path: 'receiver' },
     { call: /\bshutil\.(?:copy|copy2|copyfile|copytree|move)\s*\(/g, path: 1 },
     { call: /\bos\.(?:rename|replace)\s*\(/g, path: 1 },
+    { call: /\.(?:rename|replace)\s*\(/g, path: 0, onPath: true },
+  ],
+};
+
+/** Calls that delete a file or move it away. `path` is the file that is gone afterwards. */
+const REMOVE_CALLS: Record<Language, WriteCall[]> = {
+  node: [
+    { call: /\b(?:rmSync|unlinkSync|rmdirSync|renameSync)\s*\(/g, path: 0 },
+    // Short names: as a method of fs, or imported from fs/promises.
+    { call: /(?<![\w.$])(?:rm|unlink|rmdir|rename)\s*\(/g, path: 0 },
+    { call: new RegExp(String.raw`${NODE_FS}(?:rm|unlink|rmdir|rename)\s*\(`, 'g'), path: 0 },
+  ],
+  python: [
+    {
+      call: /\bos\.(?:remove|unlink|rmdir|removedirs|rename|renames|replace)\s*\(/g,
+      path: 0,
+    },
+    { call: /\bshutil\.(?:rmtree|move)\s*\(/g, path: 0 },
+    { call: /(?<!\bos)\.(?:unlink|rmdir)\s*\(/g, path: 'receiver' },
+    { call: /\.(?:rename|replace)\s*\(/g, path: 'receiver', onPath: true },
   ],
 };
 
@@ -48,12 +70,23 @@ const OPAQUE: Record<Language, RegExp> = {
 };
 
 export function findWrites(code: string, language: Language): ScriptWrites {
-  const result: ScriptWrites = { paths: [], unknown: [] };
+  const result = findCalls(code, WRITE_CALLS[language]);
   const opaque = OPAQUE[language].exec(code);
   if (opaque) result.unknown.push(opaque[0]);
+  return result;
+}
+
+/** The files the code deletes or moves away. */
+export function findRemovals(code: string, language: Language): ScriptWrites {
+  return findCalls(code, REMOVE_CALLS[language]);
+}
+
+function findCalls(code: string, calls: WriteCall[]): ScriptWrites {
+  const result: ScriptWrites = { paths: [], unknown: [] };
   const changesDirectory = /\bchdir\s*\(/.test(code);
-  for (const { call, path, mode } of WRITE_CALLS[language]) {
+  for (const { call, path, mode, onPath } of calls) {
     for (const match of code.matchAll(call)) {
+      if (onPath && !isPathObject(receiverBefore(code, match.index), code)) continue;
       const args = splitArguments(code, match.index + match[0].length);
       const writes = mode === undefined ? true : writesWithMode(args, mode, path === 'receiver');
       if (writes === false) continue;
@@ -137,6 +170,13 @@ function readPath(expression: string, code: string): string | undefined {
   const value = isName(expression) ? onlyValueOf(expression, code) : expression;
   if (value === undefined) return undefined;
   return readString(/^(?:pathlib\.)?Path\((.*)\)$/s.exec(value.trim())?.[1] ?? value);
+}
+
+/** True for `Path(…)`, or a variable set once to it. */
+function isPathObject(expression: string | undefined, code: string): boolean {
+  if (expression === undefined) return false;
+  const value = isName(expression) ? onlyValueOf(expression, code) : expression;
+  return /^(?:pathlib\.)?Path\(/.test(value?.trim() ?? '');
 }
 
 function isName(expression: string): boolean {

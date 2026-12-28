@@ -20,7 +20,7 @@ import {
 } from 'node:fs';
 import { posix } from 'node:path';
 
-import { findWrites } from './scripts.ts';
+import { findRemovals, findWrites } from './scripts.ts';
 import type { Language } from './scripts.ts';
 
 /** `ask`: why the user should decide; without it, Claude Code's own permission rules apply. */
@@ -556,7 +556,8 @@ const DECLARATIONS = new Set(['export', 'declare', 'typeset', 'readonly', 'local
 
 /** Wrappers that run the rest of the line as a command, and their options that take a value. */
 const WRAPPERS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
-  ['env', new Set(['-u', '--unset', '-C', '--chdir', '-S', '--split-string'])],
+  ['env', new Set(['-u', '--unset', '-C', '--chdir'])], // -S: see splitString
+  ['stdbuf', new Set(['-i', '--input', '-o', '--output', '-e', '--error'])],
   ['command', new Set<string>()],
   ['builtin', new Set<string>()],
   ['exec', new Set(['-a'])],
@@ -591,6 +592,17 @@ function skipOptions(args: string[], from: number, valueOptions: ReadonlySet<str
   return i;
 }
 
+/** The command that `env -S 'git push' …` runs: env splits the text into words and adds the rest of the line. */
+function splitString(args: string[], valueOptions: ReadonlySet<string>): string | undefined {
+  for (let i = 0; args[i]?.startsWith('-'); i++) {
+    const arg = args[i] ?? '';
+    const text = /^(?:-[0iv]*S|--split-string(?:=|$))(.*)$/s.exec(arg)?.[1];
+    if (text !== undefined) return [text, ...args.slice(i + 1)].join(' ');
+    if (valueOptions.has(arg)) i++;
+  }
+  return undefined;
+}
+
 /** `stdin`: the heredocs and here-strings the command reads. */
 function checkArgs(args: string[], depth: number, state: ScanState, stdin: string[]): GuardResult {
   // `D=.git` on its own sets a shell variable that later words may use (`touch $D/x`).
@@ -618,6 +630,8 @@ function checkArgs(args: string[], depth: number, state: ScanState, stdin: strin
     const name = basename(word);
     const wrapperOptions = WRAPPERS.get(name);
     if (wrapperOptions) {
+      const text = name === 'env' ? splitString(args.slice(i + 1), wrapperOptions) : undefined;
+      if (text !== undefined) return checkScript(text, depth + 1, childState(state));
       i = skipOptions(args, i + 1, wrapperOptions);
       if (name === 'timeout') i++; // the duration
       if (name === 'xargs') viaXargs = true;
@@ -683,6 +697,10 @@ function checkArgs(args: string[], depth: number, state: ScanState, stdin: strin
     return ALLOW;
   }
   if (command === 'eval') return checkScript(rest.join(' '), depth + 1, childState(state));
+  if (command === 'trap') {
+    const code = rest[0] === '--' ? rest[1] : rest[0];
+    return checkScript(code ?? '', depth + 1, childState(state));
+  }
   if (command === 'cd' || command === 'pushd' || command === 'popd') {
     changeDirectory(command, rest, state);
     return ALLOW;
@@ -725,6 +743,9 @@ function checkAssignment(name: string, value: string): GuardResult {
   }
   if (name === 'LEFTHOOK_SKIP' || name === 'LEFTHOOK_EXCLUDE') {
     return bypassBlocked(`${name} skips lefthook commands`);
+  }
+  if (/^GIT_CONFIG_(?:COUNT|KEY_\d+|VALUE_\d+)$/.test(name)) {
+    return bypassBlocked(`${name} sets git config, which can point git away from the hooks`);
   }
   return ALLOW;
 }
@@ -1176,13 +1197,27 @@ function checkInterpreter(
       const result = checkWritePath(path, state, 'content');
       if (result.block) return result;
     }
-    for (const call of unknown) {
+    const removals = findRemovals(code, interpreter.language);
+    for (const path of removals.paths) {
+      const result = checkRemoval(path, state, `the ${interpreter.language} script`);
+      if (result.block) return result;
+    }
+    for (const call of [...unknown, ...removals.unknown]) {
       state.asks.push(
-        `the ${interpreter.language} script uses ${call}, and the guard can't tell which files it writes.`,
+        `the ${interpreter.language} script uses ${call}, and the guard can't tell which files it writes or deletes.`,
       );
     }
   }
   return ALLOW;
+}
+
+/**
+ * A file that a script, `git rm` or `git mv` deletes or moves: blocked if it is protected, asked if it could be
+ * (`$X`, `*.yml`). Other repo files are allowed.
+ */
+function checkRemoval(path: string, state: ScanState, by: string): GuardResult {
+  const { dynamic, unknown } = locate(path, state);
+  return checkWritePath(path, state, 'remove', dynamic || unknown ? by : undefined);
 }
 
 /** The code an interpreter will run: from its option, a script file outside the repo, or stdin. */
@@ -1235,8 +1270,7 @@ function checkProgramFile(
   for (const source of readScriptFile(program, state, [])) {
     const interpreter = /^#!(.*)/.exec(source)?.[1];
     if (interpreter === undefined) return checkScript(source, depth + 1, childState(state));
-    // `env -S` only splits the line into words, as done here.
-    const words = interpreter.split(/\s+/).filter((word) => word !== '' && word !== '-S');
+    const words = interpreter.split(/\s+/).filter((word) => word !== '');
     return checkArgs([...words, program, ...args], depth + 1, state, []);
   }
   return ALLOW;
@@ -1361,6 +1395,21 @@ function checkGit(args: string[], state: ScanState): GuardResult {
     const onlyReports =
       subArgs.some((arg) => reports.includes(arg)) && !subArgs.includes('--apply');
     return onlyReports ? ALLOW : checkWritePath(directory, state, 'content');
+  }
+  if (subcommand === 'rm' || subcommand === 'mv') {
+    for (const path of positionalArgs(args.slice(i + 1))) {
+      const result = checkRemoval(below(directory, path), state, `git ${subcommand}`);
+      if (result.block) return result;
+    }
+    return ALLOW;
+  }
+  // diff, log, show and others write what they print to this file.
+  for (const [k, arg] of subArgs.entries()) {
+    const file = /^--output(?:=|$)(.*)$/s.exec(arg)?.[1];
+    if (file === undefined) continue;
+    const target = file === '' ? (subArgs[k + 1] ?? '') : file;
+    const result = checkWritePath(below(directory, target), state, 'content');
+    if (result.block) return result;
   }
   if (subcommand === 'commit') return checkCommit(subArgs);
   if (subcommand === 'config') return checkConfig(subArgs);

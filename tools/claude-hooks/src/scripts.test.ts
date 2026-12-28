@@ -1,6 +1,68 @@
 import { describe, expect, it } from 'vitest';
 
-import { findWrites } from './scripts.ts';
+import { findRemovals, findWrites } from './scripts.ts';
+
+describe('findRemovals — node', () => {
+  it.each([
+    "fs.rmSync('a', { recursive: true })",
+    "rmSync('a')",
+    "fs.unlinkSync('a')",
+    "fs.rmdirSync('a')",
+    "fs.renameSync('a', 'b')",
+    "fs.promises.rm('a')",
+    "await rm('a')",
+    "await unlink('a')",
+    "await rmdir('a')",
+    "await rename('a', 'b')",
+    "fs.unlink('a', cb)",
+    "fs.rmdir('a', cb)",
+    "fs.rename('a', 'b', cb)",
+    "const p = 'a'; fs.rmSync(p)",
+  ])('finds the path in %s', (code) => {
+    expect(findRemovals(code, 'node')).toEqual({ paths: ['a'], unknown: [] });
+  });
+
+  it("can't tell a computed path", () => {
+    expect(findRemovals('fs.rmSync(dir)', 'node').unknown).toHaveLength(1);
+  });
+
+  it.each(["list.rm('a')", "fs.readFileSync('a')", "farm('a')"])('finds none in %s', (code) => {
+    expect(findRemovals(code, 'node')).toEqual({ paths: [], unknown: [] });
+  });
+});
+
+describe('findRemovals — python', () => {
+  it.each([
+    "os.remove('a')",
+    "os.unlink('a')",
+    "os.rmdir('a')",
+    "os.removedirs('a')",
+    "os.rename('a', 'b')",
+    "os.replace('a', 'b')",
+    "os.renames('a', 'b')",
+    "p = Path('a')\np.replace('b')",
+    "shutil.rmtree('a')",
+    "shutil.move('a', 'b')",
+    "Path('a').unlink()",
+    "Path('a').rmdir()",
+    "Path('a').rename('b')",
+    "Path('a').replace('b')",
+    "p = Path('a')\np.unlink()",
+  ])('finds the path in %j', (code) => {
+    expect(findRemovals(code, 'python')).toEqual({ paths: ['a'], unknown: [] });
+  });
+
+  it("can't tell a computed path", () => {
+    expect(findRemovals('os.remove(sys.argv[1])', 'python').unknown).toHaveLength(1);
+  });
+
+  it.each(["s.replace('a', 'b')", "items.remove('a')", "open('a').read()"])(
+    'finds none in %s',
+    (code) => {
+      expect(findRemovals(code, 'python')).toEqual({ paths: [], unknown: [] });
+    },
+  );
+});
 
 describe('findWrites — node', () => {
   it.each([
@@ -108,6 +170,8 @@ describe('findWrites — python', () => {
     ["p = 'a.txt'\ns = open(p).read()\nopen(p, 'w').write(s)", 'a.txt'],
     ["p = Path('a.txt')\np.write_text(p.read_text() + 'x')", 'a.txt'],
     ["open(f'docs/{name}.md', 'w')", 'docs/$_.md'],
+    ["Path('b.txt').rename('a.txt')", 'a.txt'],
+    ["Path('b.txt').replace('a.txt')", 'a.txt'],
     ["open(r'a.txt', 'w')", 'a.txt'],
     ["open('a.txt', 'w', encoding='utf8').write('''it's''')", 'a.txt'],
   ])('finds the path in %j', (code, path) => {

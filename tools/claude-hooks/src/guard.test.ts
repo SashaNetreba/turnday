@@ -132,6 +132,24 @@ describe('.claude/settings.json — permission rules', () => {
     },
   );
 
+  // `git diff *` and `git log *` are allowed, and git writes their output to the file in --output.
+  it.each([
+    'git diff --output=x.diff',
+    'git diff HEAD~1 --output x.diff',
+    'git log -p --output=x.diff',
+  ])('asks before git writes its output to a file: %s', (command) => {
+    expect(permissions.ask.filter((rule) => matches(rule, command))).not.toEqual([]);
+  });
+
+  it.each(['git diff', 'git diff --stat', 'git log --oneline -5'])(
+    'still allows reading with git without a prompt: %s',
+    (command) => {
+      const { allow, ask, deny } = permissions;
+      expect([...ask, ...deny].filter((rule) => matches(rule, command))).toEqual([]);
+      expect(allow.filter((rule) => matches(rule, command))).not.toEqual([]);
+    },
+  );
+
   // As Claude Code matches them: `*` is any text, spaces included; the rest is literal. A ` *` at the end that is the
   // rule's only wildcard also matches the command without arguments.
   const matches = (rule: string, command: string): boolean => {
@@ -244,6 +262,31 @@ describe('checkBashCommand — blocked', () => {
     'pnpm exec lefthook uninstall',
     'pnpm lefthook uninstall',
     'npx lefthook uninstall',
+    // git reads settings from the environment too
+    'GIT_CONFIG_COUNT=1 git commit -m x',
+    'GIT_CONFIG_KEY_0=core.hooksPath git commit -m x',
+    'GIT_CONFIG_VALUE_12=/dev/null git commit -m x',
+    'env GIT_CONFIG_COUNT=1 git commit -m x',
+    'export GIT_CONFIG_COUNT=1',
+    // wrappers that take the command as text, or run the rest of the line
+    "env -S 'git push'",
+    "env -S'git push'",
+    "env -iS 'git push'",
+    "env -u X -S 'git push' origin",
+    'env -uSHELL git push', // not -S HELL
+    "env --split-string='git push'",
+    "env --split-string 'git push'",
+    'env -S "git \'push\'"',
+    "env -S 'LEFTHOOK=0 git commit -m x'",
+    'stdbuf -o0 git push',
+    'stdbuf -o L -e 0 git push',
+    'stdbuf --output=L git push',
+    'stdbuf --output L git push',
+    'stdbuf -i 0 git push',
+    'stdbuf --input 0 git push',
+    'stdbuf --error 0 git push',
+    "trap 'git push' EXIT",
+    "trap -- 'git push' EXIT",
     // unparseable → fail closed
     'git commit -m "unterminated',
   ])('blocks %j', (command) => {
@@ -1082,6 +1125,59 @@ describe('checkBashCommand — where a write lands', () => {
     'cd docs && mv x.md y.md',
     'true; cp BASE/outside/x docs/x.md 2>/dev/null',
   ])('allows rm, mv, cp and unlink elsewhere: %j', (command) => {
+    expect(decide(command)).toBe('allow');
+  });
+
+  it.each([
+    // git's own commands that write, delete or move files
+    'git diff --output=lefthook.yml',
+    'git diff --output lefthook.yml',
+    'git diff HEAD~1 --output=docs/x.md',
+    'git log -p --output=lefthook.yml',
+    'git show --output=lefthook.yml',
+    'cd BASE/outside && git -C BASE/repo diff --output=docs/x.md',
+    'git rm lefthook.yml',
+    'git rm -r --cached .claude',
+    'git rm -- lefthook.yml',
+    'git rm -r .',
+    'git mv lefthook.yml docs/x.yml',
+    'git mv docs/x.md .claude/x.md',
+    'cd BASE/outside && git -C BASE/repo rm lefthook.yml',
+    // node and python
+    'node -e "fs.rmSync(\'.claude\', { recursive: true })"',
+    'python3 -c "os.remove(\'lefthook.yml\')"',
+    'python3 -c "shutil.rmtree(\'.\')"',
+    "python3 <<'EOF'\nos.rename('lefthook.yml', '/tmp/x')\nEOF",
+  ])('blocks another way to reach a repo or protected file: %j', (command) => {
+    expect(decide(command)).toBe('block');
+  });
+
+  it.each([
+    'node -e "fs.rmSync(process.argv[1])" x',
+    "node -e 'fs.rmSync(`${dir}/x`)'",
+    'python3 -c "os.remove(x)"',
+    'git rm $UNKNOWN',
+    'git rm *.yml', // could match lefthook.yml
+    'git mv $UNKNOWN docs/x.md',
+    'git diff --output=$UNKNOWN',
+  ])('asks if a script or git may change a protected file, but it is not known: %j', (command) => {
+    expect(decide(command)).toBe('ask');
+  });
+
+  it.each([
+    'git diff --stat',
+    'git diff --output=BASE/outside/x.diff',
+    'git diff -- --output=docs/x.md', // a file of that name, not the option
+    'git rm docs/x.md',
+    'git mv docs/x.md docs/y.md',
+    'node -e "fs.rmSync(\'BASE/outside/x\')"',
+    'python3 -c "os.remove(\'BASE/outside/x\')"',
+    "env -S 'git status'",
+    'stdbuf -o0 git status',
+    "trap 'git status' EXIT",
+    'trap - EXIT',
+    'GIT_CONFIG_NOSYSTEM=1 git status',
+  ])('allows the harmless form: %j', (command) => {
     expect(decide(command)).toBe('allow');
   });
 

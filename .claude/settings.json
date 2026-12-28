@@ -44,6 +44,7 @@
       "Edit(/pnpm-workspace.yaml)",
       "Edit(/eslint.config.js)",
       "Bash(git commit *)",
+      "Bash(git * --output*)",
       "Bash(docker *)",
       "Bash(pnpm exec *)",
       "Bash(pnpm * exec *)",
