@@ -663,7 +663,7 @@ function checkArgs(args: string[], depth: number, state: ScanState, stdin: strin
       `xargs passes files to ${command}, which writes to them, and the guard can't tell which files.`,
     );
   }
-  if (command === 'git') return checkGit(rest);
+  if (command === 'git') return checkGit(rest, state);
   if (command === 'lefthook') {
     return rest[skipOptions(rest, 0, new Set())] === 'uninstall'
       ? bypassBlocked('lefthook uninstall removes the hooks')
@@ -687,6 +687,9 @@ function checkAssignment(name: string, value: string): GuardResult {
 // Edit tool, which asks the user (.claude/settings.json); a Bash write would skip that prompt. A heuristic: it
 // knows the common writing commands and redirections, not interpreters (node -e, python -c). If content goes to a
 // file that can't be known from the command (`> $X`, files from xargs), the user is asked.
+//
+// Content for any other repo file is blocked as well: in TURN-51 a heredoc changed styles.css without a review.
+// cp, mv and rm only have ask rules, and touch, mkdir, chmod and ln write no content.
 
 // Kept in step with the Edit ask rules in .claude/settings.json by a test in guard.test.ts.
 export const PROTECTED_DIRS = ['.claude', '.github', 'tools/claude-hooks', 'tools/gitleaks'];
@@ -708,6 +711,12 @@ const protectedWriteBlocked = (path: string) =>
   block(
     `${path} is protected: change it with the Edit tool, which asks the user. ` +
       'To delete or move it, ask the user. Bash writes there are blocked.',
+  );
+
+const repoWriteBlocked = (path: string) =>
+  block(
+    `the shell would write to ${path}, which is in the repo. Change repo files with the Edit or Write tool, so that ` +
+      'the user reviews the change, or run a package script (pnpm format, pnpm test:matrix). Send output to the scratchpad.',
   );
 
 function recordAssignments(args: string[], state: ScanState): void {
@@ -824,17 +833,21 @@ function checkWritePath(raw: string, state: ScanState, effect: Effect): GuardRes
   if (raw === '' || raw === '-') return ALLOW;
   const { path, unknown } = locate(raw, state);
   // As written and as the real path: a link in a protected folder is protected, wherever it points.
-  for (const place of [trimSlash(posix.normalize(path)), realPath(path)]) {
+  const places = [trimSlash(posix.normalize(path)), realPath(path)];
+  for (const place of places) {
     if (place.split('/').includes('.git')) return gitWriteBlocked(raw);
     if (rootsOf(state).some((root) => isProtected(place, root, effect === 'remove'))) {
       return protectedWriteBlocked(raw);
     }
   }
   // cp, mv and rm have ask rules of their own (.claude/settings.json); touch and mkdir write no content.
-  if (unknown && effect === 'content') {
+  if (effect !== 'content') return ALLOW;
+  if (unknown) {
     state.asks.push(`the command writes to ${raw}, and the guard can't tell which file that is.`);
+    return ALLOW;
   }
-  return ALLOW;
+  const inRepo = places.some((place) => rootsOf(state).some((root) => contains(root, place)));
+  return inRepo ? repoWriteBlocked(raw) : ALLOW;
 }
 
 function isProtected(path: string, root: string, removes: boolean): boolean {
@@ -865,7 +878,8 @@ function writesContent(command: string, args: string[]): boolean {
 
 /** The paths a command writes, or none if it only reads. */
 function writtenPaths(command: string, args: string[]): { path: string; effect: Effect }[] {
-  const positionals = positionalArgs(args);
+  if (command === 'patch') return patchTargets(args).map((path) => ({ path, effect: 'content' }));
+  const positionals = positionalArgs(command === 'truncate' ? withoutSize(args) : args);
   const effect = WRITES_CONTENT.has(command) ? 'content' : 'touch';
   const paths = (list: string[], effect: Effect) => list.map((path) => ({ path, effect }));
   if (WRITES_ALL.has(command)) return paths(positionals, effect);
@@ -873,7 +887,8 @@ function writtenPaths(command: string, args: string[]): { path: string; effect: 
   if (WRITES_DESTINATION.has(command)) {
     const target = targetDirectory(args);
     const destination = target ?? positionals[positionals.length - 1];
-    return destination === undefined ? [] : paths([destination], effect);
+    const isRemote = command === 'rsync' && /^[^/]+:/.test(destination ?? ''); // host:path
+    return destination === undefined || isRemote ? [] : paths([destination], effect);
   }
   if (command === 'dd') {
     const outputs = args.filter((arg) => arg.startsWith('of=')).map((arg) => arg.slice(3));
@@ -889,6 +904,39 @@ function positionalArgs(args: string[]): string[] {
   const before = end < 0 ? args : args.slice(0, end);
   const after = end < 0 ? [] : args.slice(end + 1);
   return [...before.filter((arg) => !arg.startsWith('-')), ...after];
+}
+
+/** The arguments of truncate without `-s SIZE` and `-r FILE`, whose values aren't files it writes. */
+function withoutSize(args: string[]): string[] {
+  return args.filter((_, i) => !/^(?:-[sr]|--size|--reference)$/.test(args[i - 1] ?? ''));
+}
+
+const PATCH_VALUE_OPTIONS = /^(?:-[BDdFgioprVYz]|--(?:directory|input|output))$/;
+
+/**
+ * What `patch` changes: the -o file, else the file it is given, else files named in the patch, which are below -d or
+ * the current directory. None for a dry run, in its long forms only: `-C` means different things in BSD and GNU patch.
+ */
+function patchTargets(args: string[]): string[] {
+  if (args.some((arg) => arg === '--check' || arg === '--dry-run')) return [];
+  const files: string[] = [];
+  let directory = '.';
+  let output: string | undefined;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] ?? '';
+    const value = PATCH_VALUE_OPTIONS.test(arg)
+      ? args[++i]
+      : /^(?:-[do]|--\w+=)(.+)$/s.exec(arg)?.[1];
+    if (/^(?:-d|--directory)/.test(arg)) directory = value ?? directory;
+    else if (/^(?:-o|--output)/.test(arg)) output = value;
+    else if (!arg.startsWith('-')) files.push(arg);
+  }
+  return [below(directory, output ?? files[0] ?? '.')];
+}
+
+/** `path` as seen from `directory`; one that starts with `/`, `~` or a variable doesn't depend on it. */
+function below(directory: string, path: string): string {
+  return directory === '.' || /^[/~$`]/.test(path) ? path : `${directory}/${path}`;
 }
 
 /** `-t DIR` / `--target-directory=DIR` of cp, mv, ln, install. */
@@ -963,12 +1011,15 @@ function sedInPlaceFiles(args: string[]): string[] | undefined {
 function perlInPlaceFiles(args: string[]): string[] | undefined {
   if (!args.some((arg) => clusterHas(arg, 'i', 'eEmMIxDFV'))) return undefined;
   const files: string[] = [];
+  let hasCode = false;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i] ?? '';
-    if (/^-[^-]*[eE]$/.test(arg)) i++;
-    else if (!arg.startsWith('-')) files.push(arg);
+    if (/^-[^-]*[eE]$/.test(arg)) {
+      hasCode = true;
+      i++;
+    } else if (!arg.startsWith('-')) files.push(arg);
   }
-  return files;
+  return hasCode ? files : files.slice(1); // without -e, the first one is the script
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -984,12 +1035,14 @@ const GIT_VALUE_OPTIONS = new Set([
   '--super-prefix',
 ]);
 
-function checkGit(args: string[]): GuardResult {
+function checkGit(args: string[], state: ScanState): GuardResult {
   const configs: string[] = [];
+  let directory = '.';
   let i = 0;
   for (let arg = args[i]; arg?.startsWith('-'); arg = args[i]) {
     if (GIT_VALUE_OPTIONS.has(arg)) {
       if (arg === '-c' || arg === '--config-env') configs.push(args[i + 1] ?? '');
+      if (arg === '-C') directory = below(directory, args[i + 1] ?? '.'); // each one starts from the one before
       i += 2;
       continue;
     }
@@ -1016,6 +1069,13 @@ function checkGit(args: string[]): GuardResult {
   if (noVerify !== undefined) return bypassBlocked(`git ${subcommand} ${noVerify}`);
   const discard = checkDiscard(subcommand, args.slice(i + 1));
   if (discard.block) return discard;
+  if (subcommand === 'apply') {
+    // These only report on the patch, unless --apply is there too. The files are named in the patch.
+    const reports = ['--check', '--stat', '--numstat', '--summary'];
+    const onlyReports =
+      subArgs.some((arg) => reports.includes(arg)) && !subArgs.includes('--apply');
+    return onlyReports ? ALLOW : checkWritePath(directory, state, 'content');
+  }
   if (subcommand === 'commit') return checkCommit(subArgs);
   if (subcommand === 'config') return checkConfig(subArgs);
   return ALLOW;

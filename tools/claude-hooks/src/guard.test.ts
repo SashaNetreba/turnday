@@ -459,8 +459,8 @@ describe('checkBashCommand — Bash writes into .git/ and protected files are bl
     'echo D=.git',
     'touch packages/domain/package.json',
     'cd packages/domain && touch package.json',
-    'echo x > .gitignore',
-    'echo x >> .gitattributes',
+    'grep x .gitignore', // starts with .git, but isn't in .git/
+    'touch .gitattributes',
     'pnpm test > /dev/null',
     'git log 2>&1 | head',
     // not a redirection to the file
@@ -504,6 +504,7 @@ describe('checkBashCommand — where a write lands', () => {
   symlinkSync(join(root, '.github/workflows'), join(outside, 'to-workflows'));
   symlinkSync(join(root, '.gitleaksignore'), join(outside, 'dangling')); // the target doesn't exist
   symlinkSync(outside, join(root, '.github/to-outside'));
+  symlinkSync(outside, join(root, 'docs/to-outside'));
   afterAll(() => {
     rmSync(base, { recursive: true });
   });
@@ -571,6 +572,10 @@ describe('checkBashCommand — where a write lands', () => {
     'echo x > /*/x', // could be the repo
     'echo x > BASE/outside/$DIR/../x',
     'echo x | tee $UNKNOWN',
+    'patch $UNKNOWN < x.patch',
+    'patch -d $UNKNOWN -p1 < x.patch',
+    'patch -d docs $UNKNOWN < x.patch', // $UNKNOWN could be an absolute path
+    'git -C $UNKNOWN apply x.patch',
     'sed -i s/a/b/ $UNKNOWN',
     'perl -i -pe s/a/b/ $UNKNOWN',
     'bash -c "echo x > \\$UNKNOWN"',
@@ -620,6 +625,125 @@ describe('checkBashCommand — where a write lands', () => {
     'ls | xargs grep x',
     'mkdir -p $UNKNOWN', // writes no content
   ])('allows %j', (command) => {
+    expect(decide(command)).toBe('allow');
+  });
+
+  it.each([
+    // TURN-51: this skipped the review of a file edit
+    "cat >> apps/web/src/styles.css <<'EOF'\n.badge { color: red; }\nEOF",
+    // redirections
+    'echo x > docs/x.md',
+    'echo x >> docs/x.md',
+    'echo x >| docs/x.md',
+    'echo x >! docs/x.md',
+    'echo x &> docs/x.md',
+    'echo x <> docs/x.md',
+    'cat > docs/x.md <<EOF\nx\nEOF',
+    'pnpm test > reports/x.txt', // git-ignored folders too: output goes to the scratchpad
+    'pnpm verify > verify.log 2>&1',
+    'echo x > .gitignore',
+    'echo x > $PWD/x.md',
+    'echo x > docs/$NAME.md',
+    'echo x > *.md',
+    // commands that write content
+    'echo x | tee docs/x.md',
+    'echo x | tee -a docs/x.md',
+    'echo x | tee BASE/outside/x docs/x.md',
+    "sed -i '' s/a/b/ docs/x.md",
+    'sed -i.bak -e s/a/b/ docs/x.md',
+    'perl -pi -e s/a/b/ docs/x.md',
+    'dd if=/dev/zero of=docs/x.md',
+    'truncate -s 0 docs/x.md',
+    'install -m 644 BASE/outside/x docs/x.md',
+    'rsync -a BASE/outside/x docs/',
+    // patches
+    'patch docs/x.md < BASE/outside/x.patch',
+    'patch -p1 < BASE/outside/x.patch',
+    'patch -p1 -i BASE/outside/x.patch',
+    // -C means different things in BSD and GNU patch, so it doesn't count as a dry run
+    'patch -C docs/x.md < BASE/outside/x.patch',
+    'patch -C -p1 < BASE/outside/x.patch',
+    'patch -d docs -p1 < BASE/outside/x.patch',
+    'patch -o docs/x.md BASE/outside/x BASE/outside/x.patch',
+    'cd BASE/outside && patch -d BASE/repo -p1 < x.patch',
+    'git apply BASE/outside/x.patch',
+    'git apply --cached BASE/outside/x.patch',
+    'git apply --stat --apply BASE/outside/x.patch',
+    'cd BASE/outside && git -C BASE/repo apply x.patch',
+    // however the file is reached
+    'echo x > BASE/repo/docs/x.md',
+    'cd docs && echo x > x.md',
+    'cd BASE/outside && echo x > ../repo/docs/x.md',
+    'echo x > BASE/outside/to-repo/docs/x.md',
+    'echo x > docs/to-outside/x.md', // a path in the repo, although the link leads out
+    'cd BASE && git -C repo -C docs apply x.patch',
+    'bash -c "echo x > docs/x.md"',
+    'bash <<EOF\necho x > docs/x.md\nEOF',
+    'find . -name x -exec sed -i s/a/b/ {} +',
+    'find docs -exec tee {} \\;',
+    'for f in a b; do echo x > docs/$f; done',
+    '(cd BASE/outside); echo x > x.md',
+    'echo x > $UNKNOWN; echo x > docs/x.md',
+  ])('blocks a shell write to a repo file: %j', (command) => {
+    expect(decide(command)).toBe('block');
+  });
+
+  it('says what to use instead', () => {
+    const result = checkBashCommand('echo x > docs/x.md', { projectDir: root });
+    const reason = result.block ? result.reason : '';
+    expect(reason).toContain('docs/x.md');
+    expect(reason).toContain('Edit or Write tool');
+    expect(reason).toContain('package script');
+    expect(reason).toContain('scratchpad');
+  });
+
+  it.each([
+    // outside the repo: the scratchpad, temp folders, a mutant copy
+    'pnpm verify > BASE/outside/verify.log 2>&1',
+    'pnpm test 2>&1 | tee BASE/outside/x.txt',
+    "cat > BASE/outside/x.mjs <<'EOF'\nx\nEOF",
+    'cat docs/x.md > BASE/outside/x.md',
+    // read wrongly, these would seem to write into the repo: a file `!`, the start path `.`, the old $PWD
+    'echo x >! BASE/outside/x',
+    'find -L BASE/outside -type f -exec tee {} \\;',
+    'cd BASE/outside && echo x > $PWD/x.md',
+    'cd BASE/outside && echo x > docs.md',
+    "sed -i '' s/a/b/ BASE/outside/x",
+    'perl -pi -e s/a/b/ BASE/outside/x',
+    'perl -i docs/script.pl BASE/outside/x',
+    'truncate -s 0 BASE/outside/x',
+    'dd if=docs/x.md of=BASE/outside/x',
+    'install -m 644 docs/x.md BASE/outside/x',
+    'rsync -a docs/ BASE/outside/docs/',
+    'rsync -a docs/ host:docs/',
+    'patch BASE/outside/x < docs/x.patch',
+    'patch -d BASE/outside -p1 < docs/x.patch',
+    'patch -d docs BASE/outside/x < docs/x.patch', // an absolute path doesn't depend on -d
+    'cd BASE/outside && patch -p1 < x.patch',
+    'patch -o BASE/outside/x docs/x.md BASE/outside/x.patch',
+    'git -C BASE/outside apply x.patch',
+    'cd BASE/outside && git apply x.patch',
+    'find BASE/outside -name x -exec sed -i s/a/b/ {} +',
+    // nothing is written
+    'pnpm test 2>/dev/null',
+    'pnpm test > /dev/null 2>&1',
+    'patch --dry-run -p1 < BASE/outside/x.patch',
+    'patch --check -p1 < BASE/outside/x.patch',
+    'git apply --check BASE/outside/x.patch',
+    'git apply --stat BASE/outside/x.patch',
+    'git apply --numstat BASE/outside/x.patch',
+    'git apply --summary BASE/outside/x.patch',
+    'sed -n 1,5p docs/x.md',
+    'perl -ne print docs/x.md',
+    // package scripts, and commands with ask rules of their own or without content
+    'pnpm format',
+    'pnpm test:matrix',
+    'cp BASE/outside/x docs/x.md',
+    'mv docs/a.md docs/b.md',
+    'rm docs/x.md',
+    'mkdir -p docs/new',
+    'touch docs/x.md',
+  ])('allows next to the repo-write rule: %j', (command) => {
     expect(decide(command)).toBe('allow');
   });
 });
@@ -673,7 +797,7 @@ describe('checkBashCommand — allowed', () => {
     'git log --grep=reset',
     "git commit -m \"$(cat <<'EOF'\nfix: explain why\n\nnever git reset --hard, it can't be undone\nEOF\n)\"",
     "git commit -m \"$(cat <<'EOF'\nfix: don't push yet\n\ngit push comes later\nEOF\n)\"",
-    'cat <<EOF > notes.md\ngit push\nEOF',
+    'cat <<EOF > /tmp/notes.md\ngit push\nEOF',
     'bash x.sh <<EOF\ngit push\nEOF', // the script file is the program; stdin is its data
     // a quoted delimiter or a backslash makes $(…) and `…` in a heredoc plain text
     "cat <<'EOF'\n$(git push)\nEOF",
@@ -710,6 +834,12 @@ describe('.claude/hooks/guard-bash.js — the entry Claude Code runs', () => {
     const result = run(hookInput('echo x >> lefthook.yml'));
     expect(result.status).toBe(2);
     expect(result.stderr).toContain('Edit tool');
+  });
+
+  it('exits 2 and says what to use instead for a shell write to an ordinary repo file', () => {
+    const result = run(hookInput('echo x >> docs/turn-54-not-a-real-file.md'));
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('Edit or Write tool');
   });
 
   it('exits 2 with a reason for git -C . push', () => {
