@@ -774,6 +774,94 @@ describe('checkBashCommand — where a write lands', () => {
     expect(decide(command)).toBe('allow');
   });
 
+  // Shell scripts, and scripts run by their path: the first line names the interpreter.
+  writeFileSync(join(outside, 'push.sh'), '#!/bin/bash\nset -e\ngit push\n');
+  writeFileSync(join(outside, 'to-docs.sh'), 'echo x > docs/x.md\n');
+  writeFileSync(join(outside, 'harmless.sh'), `git status\necho x > ${outside}/x\n`);
+  writeFileSync(join(outside, 'argument.sh'), 'echo x > "$1"\n');
+  writeFileSync(join(outside, 'moves.sh'), `OUT=${outside}/x\ncd ${outside}\n`);
+  writeFileSync(join(outside, 'loop'), `#!${outside}/loop\n`);
+  writeFileSync(join(outside, 'loop.sh'), `bash ${outside}/loop.sh\n`);
+  writeFileSync(join(outside, 'calls-push.sh'), `bash ${outside}/push.sh\n`);
+  writeFileSync(
+    join(outside, 'node-script'),
+    "#!/usr/bin/env node\nfs.writeFileSync('docs/x.md');",
+  );
+  writeFileSync(
+    join(outside, 'python-script'),
+    "#!/usr/bin/env -S python3 -I\nopen('docs/x.md', 'w')",
+  );
+  writeFileSync(join(outside, 'harmless-python'), '#!/usr/bin/env -S python3 -I\nprint(1)\n');
+  writeFileSync(join(outside, 'compiled'), '\u007fELF\0\ngit push\n');
+  writeFileSync(join(root, 'docs/build.sh'), 'echo x > docs/x.md\n');
+
+  it.each([
+    'bash BASE/outside/push.sh',
+    'sh BASE/outside/to-docs.sh',
+    'zsh BASE/outside/to-docs.sh',
+    'bash -x BASE/outside/to-docs.sh',
+    'bash -o pipefail BASE/outside/to-docs.sh',
+    'bash +e BASE/outside/to-docs.sh',
+    'bash --rcfile docs/rc BASE/outside/to-docs.sh',
+    'cd BASE/outside && bash push.sh',
+    'timeout 5 bash BASE/outside/push.sh',
+    'bash BASE/outside/calls-push.sh',
+    // in the current shell
+    'source BASE/outside/push.sh',
+    '. BASE/outside/push.sh',
+    '(source BASE/outside/moves.sh); echo x > x.md', // its cd ends with the subshell
+    'bash BASE/outside/moves.sh; echo x > x.md',
+    // the script's own arguments aren't options of the shell
+    'bash BASE/outside/push.sh -c "git status"',
+    "bash /dev/stdin <<'EOF'\ngit push\nEOF",
+    "source /dev/stdin <<'EOF'\ngit push\nEOF",
+    "bash /dev/fd/0 <<'EOF'\ngit push\nEOF",
+    "python3 /dev/stdin <<'EOF'\nopen('docs/x.md', 'w')\nEOF",
+    // runs itself: too deep to check
+    'bash BASE/outside/loop.sh',
+    'BASE/outside/loop',
+    // by its path
+    'BASE/outside/push.sh',
+    'cd BASE/outside && ./push.sh',
+    'BASE/outside/to-docs.sh', // without a first line, the shell runs it itself
+    'BASE/outside/node-script',
+    'BASE/outside/python-script',
+  ])('blocks a script file: %j', (command) => {
+    expect(decide(command)).toBe('block');
+  });
+
+  it.each([
+    'bash BASE/outside/argument.sh docs/x.md',
+    'bash BASE/outside/not-there-yet.sh',
+    'source BASE/outside/not-there-yet.sh',
+    'BASE/outside/not-there-yet.sh',
+    'bash $UNKNOWN',
+    'BASE/outside/to-repo/../missing.sh',
+    'python3 /dev/null', // a device, which could make the guard wait forever
+  ])('asks about a script file: %j', (command) => {
+    expect(decide(command)).toBe('ask');
+  });
+
+  it.each([
+    'bash BASE/outside/harmless.sh',
+    'source BASE/outside/harmless.sh',
+    'BASE/outside/harmless.sh',
+    'bash BASE/outside/harmless.sh -c "git push"', // an argument of the script
+    'source BASE/outside/moves.sh; echo x > x.md', // its cd counts in this shell
+    '(source BASE/outside/moves.sh; echo x > "$OUT")',
+    'cat BASE/outside/push.sh', // reading it isn't running it
+    'BASE/outside/harmless-python',
+    'BASE/outside/compiled',
+    '/bin/ls docs',
+    // in the repo: its code was reviewed
+    'bash docs/build.sh',
+    'source docs/build.sh',
+    './docs/build.sh',
+    'bash --version',
+  ])('allows a script file: %j', (command) => {
+    expect(decide(command)).toBe('allow');
+  });
+
   it('says what to use instead', () => {
     const result = checkBashCommand('echo x > docs/x.md', { projectDir: root });
     const reason = result.block ? result.reason : '';

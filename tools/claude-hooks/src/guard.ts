@@ -5,10 +5,19 @@
 //
 // Claude Code permission rules match the command text only, so `git -C . push` slips past `Bash(git push *)`.
 // This module parses the shell command instead: it splits it into simple commands (also inside $(…), `…`, <(…),
-// sh -c "…", bash <<EOF, find -exec and eval), strips prefixes (VAR=x, env, timeout, pnpm exec, …), and reads git's subcommand after its
-// global options. It parses, it doesn't execute: commands built at runtime are not seen.
+// sh -c "…", bash <<EOF, script files outside the repo, find -exec and eval), strips prefixes (VAR=x, env, timeout,
+// pnpm exec, …), and reads git's subcommand after its global options. It parses, it doesn't execute: commands built at
+// runtime are not seen.
 
-import { readFileSync, readlinkSync, realpathSync, statSync } from 'node:fs';
+import {
+  closeSync,
+  openSync,
+  readFileSync,
+  readlinkSync,
+  readSync,
+  realpathSync,
+  statSync,
+} from 'node:fs';
 import { posix } from 'node:path';
 
 import { findWrites } from './scripts.ts';
@@ -628,14 +637,19 @@ function checkArgs(args: string[], depth: number, state: ScanState, stdin: strin
     return ALLOW;
   }
   if (SHELLS.has(command)) {
-    const flag = rest.findIndex((arg) => /^-[a-z]*c[a-z]*$/.test(arg));
-    const script = flag < 0 ? undefined : rest.slice(flag + 1).find((arg) => !arg.startsWith('-'));
-    if (script !== undefined) return checkScript(script, depth + 1, childState(state));
-    // Without -c and without a script file, or with -s, the shell runs what it reads on stdin.
-    const readsStdin = rest.includes('-s') || rest.every((arg) => arg.startsWith('-'));
-    for (const source of readsStdin ? stdin : []) {
+    for (const source of shellCode(rest, state, stdin)) {
       const result = checkScript(source, depth + 1, childState(state));
       if (result.block) return result;
+    }
+    return ALLOW;
+  }
+  if (command === 'source' || command === '.') {
+    for (const source of readScriptFile(rest[0] ?? '', state, stdin)) {
+      // It runs in the current shell, so its `cd` and variables stay.
+      const child = childState(state);
+      const result = checkScript(source, depth + 1, child);
+      if (result.block) return result;
+      Object.assign(topFrame(state), child.frames[0]);
     }
     return ALLOW;
   }
@@ -668,6 +682,11 @@ function checkArgs(args: string[], depth: number, state: ScanState, stdin: strin
   }
   const script = checkInterpreter(command, rest, state, stdin);
   if (script.block) return script;
+  const program = args[i] ?? '';
+  if (program.includes('/') && interpreterOf(command) === undefined) {
+    const result = checkProgramFile(program, rest, depth, state);
+    if (result.block) return result;
+  }
   if (command === 'git') return checkGit(rest, state);
   if (command === 'lefthook') {
     return rest[skipOptions(rest, 0, new Set())] === 'uninstall'
@@ -693,9 +712,9 @@ function checkAssignment(name: string, value: string): GuardResult {
 // knows the common writing commands, redirections and scripts. If content goes to a file that can't be known from the
 // command (`> $X`, files from xargs), the user is asked.
 //
-// Not detected: compiled programs, modules a script imports, sed's own `w file`, archives (tar x, unzip), sort -o,
-// editors (ed, vim -c), code piped into an interpreter (`cat x | bash`), a symlink made and used in the same command,
-// and a `cd` that never takes effect (`false && cd /tmp; echo x > f`).
+// Not detected: compiled programs, modules a script imports, perl, ruby and awk script files, sed's own `w file`,
+// archives (tar x, unzip), sort -o, editors (ed, vim -c), code piped into an interpreter (`cat x | bash`), a symlink
+// made and used in the same command, and a `cd` that never takes effect (`false && cd /tmp; echo x > f`).
 //
 // Content for any other repo file is blocked as well: in TURN-51 a heredoc changed styles.css without a review.
 // cp, mv and rm only have ask rules, and touch, mkdir, chmod and ln write no content.
@@ -1100,25 +1119,78 @@ function scriptCode(
     if (arg === '-m') return []; // an installed python module
     if (arg === '-') return stdin;
     if (value.test(arg)) i++;
-    else if (!arg.startsWith('-')) return readScriptFile(arg, state);
+    else if (!arg.startsWith('-')) return readScriptFile(arg, state, stdin);
   }
   return stdin;
 }
 
-/** The content of a script file. One in the repo isn't read: its code went through review. */
-function readScriptFile(raw: string, state: ScanState): string[] {
+/** Shell options whose value is the next word. */
+const SHELL_VALUE_OPTIONS = /^(?:[-+][A-Za-z]*[oO]|--rcfile|--init-file)$/;
+
+/** The code a shell will run: after -c, from a script file outside the repo, or from stdin. */
+function shellCode(args: string[], state: ScanState, stdin: string[]): string[] {
+  let isCode = false;
+  let readsStdin = false;
+  let i = 0;
+  for (let arg = args[i]; arg !== undefined && /^[-+]/.test(arg); arg = args[i]) {
+    i += SHELL_VALUE_OPTIONS.test(arg) ? 2 : 1;
+    if (arg === '-' || arg === '--') break;
+    if (/^-[A-Za-z]*c/.test(arg)) isCode = true;
+    if (/^-[A-Za-z]*s/.test(arg)) readsStdin = true;
+  }
+  const operand = args[i];
+  if (isCode) return operand === undefined ? [] : [operand];
+  // Without a script file, or with -s, the shell runs what it reads on stdin.
+  return operand === undefined || readsStdin ? stdin : readScriptFile(operand, state, stdin);
+}
+
+/** A script run by its path (`/tmp/x.sh`): its first line names the interpreter; without one, the shell runs it. */
+function checkProgramFile(
+  program: string,
+  args: string[],
+  depth: number,
+  state: ScanState,
+): GuardResult {
+  if (depth > MAX_DEPTH) return block('the script runs itself; blocked to be safe');
+  for (const source of readScriptFile(program, state, [])) {
+    const interpreter = /^#!(.*)/.exec(source)?.[1];
+    if (interpreter === undefined) return checkScript(source, depth + 1, childState(state));
+    // `env -S` only splits the line into words, as done here.
+    const words = interpreter.split(/\s+/).filter((word) => word !== '' && word !== '-S');
+    return checkArgs([...words, program, ...args], depth + 1, state, []);
+  }
+  return ALLOW;
+}
+
+/**
+ * The content of a script file, or `stdin` for /dev/stdin. A script in the repo isn't read (its code went through
+ * review), and neither is a compiled program. Only regular files are opened: a pipe or device could block the guard.
+ */
+function readScriptFile(raw: string, state: ScanState, stdin: string[]): string[] {
+  if (raw === '/dev/stdin' || raw === '/dev/fd/0') return stdin;
   const { path, unknown } = locate(raw, state);
   const real = realPath(path);
   if (!unknown && rootsOf(state).some((root) => contains(root, real))) return [];
   try {
-    if (!unknown) return [readFileSync(real, 'utf8')];
+    if (!unknown && statSync(real).isFile()) {
+      return isCompiled(real) ? [] : [readFileSync(real, 'utf8')];
+    }
   } catch {
     // missing or unreadable: ask below
   }
-  state.asks.push(
-    `the guard can't read the script ${raw}, so it can't tell which files it writes.`,
-  );
+  state.asks.push(`the guard can't read the script ${raw}, so it can't tell what it does.`);
   return [];
+}
+
+/** True if the file starts like a binary (it has a NUL byte). Reads only the start: programs can be large. */
+function isCompiled(file: string): boolean {
+  const descriptor = openSync(file, 'r');
+  try {
+    const head = new Uint8Array(1024);
+    return head.subarray(0, readSync(descriptor, head)).includes(0);
+  } finally {
+    closeSync(descriptor);
+  }
 }
 
 /** True if perl -e, ruby -e or awk code writes a file or starts a program. */
