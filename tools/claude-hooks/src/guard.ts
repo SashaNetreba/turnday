@@ -62,14 +62,14 @@ interface Frame {
 
 /**
  * `frames[n]` is subshell level n. Without a project dir, the cwd (or a placeholder) stands for the root. `asks` collects
- * the reasons to ask the user; the scan goes on after one, because a block later in the command wins. `indirect`: the
- * command runs behind find or xargs, where the ask rule for rm (.claude/settings.json) doesn't see it.
+ * the reasons to ask the user; the scan goes on after one, because a block later in the command wins. `isRuleMatched`:
+ * an ask rule for rm, mv or cp matches the command being checked, so the guard doesn't have to ask.
  */
 interface ScanState {
   root: string;
   frames: Frame[];
   asks: string[];
-  indirect: boolean;
+  isRuleMatched: boolean;
 }
 
 export function checkBashCommand(command: string, context: GuardContext = {}): GuardResult {
@@ -81,7 +81,7 @@ export function checkBashCommand(command: string, context: GuardContext = {}): G
     if (value !== undefined && value !== '') vars.set(name, value);
   }
   const frames = [{ dir, known: true, vars }];
-  const state: ScanState = { root, frames, asks: [], indirect: false };
+  const state: ScanState = { root, frames, asks: [], isRuleMatched: false };
   const result = checkScript(command, 0, state);
   const ask = state.asks[0];
   return result.block || ask === undefined ? result : { block: false, ask };
@@ -108,8 +108,8 @@ function enterLevel(state: ScanState, level: number): void {
 }
 
 /** A `bash -c` / eval script starts where its caller is, in a shell of its own. */
-function childState(state: ScanState, indirect = state.indirect): ScanState {
-  return { root: state.root, frames: [copyFrame(topFrame(state))], asks: state.asks, indirect };
+function childState(state: ScanState): ScanState {
+  return { ...state, frames: [copyFrame(topFrame(state))] };
 }
 
 /** Substitutes `$NAME` / `${NAME}` assigned earlier in the same command line; others stay as written. */
@@ -130,8 +130,9 @@ function checkScript(source: string, depth: number, state: ScanState): GuardResu
     const detail = error instanceof Error ? error.message : String(error);
     return block(`the command could not be parsed (${detail}); blocked to be safe`);
   }
-  for (const { words, heredocs, level } of commands) {
+  for (const { words, heredocs, level, startsWithRule } of commands) {
     enterLevel(state, level);
+    state.isRuleMatched = depth === 0 && level === 0 && startsWithRule;
     const vars = topFrame(state).vars;
     const expanded = words.map((word) => ({ ...word, text: expand(word.text, vars) }));
     const { args, writes, hereStrings } = splitRedirections(expanded);
@@ -154,12 +155,19 @@ interface Word {
   operator: boolean;
 }
 
-/** One simple command, its heredoc bodies, and how many subshells deep it runs (`( … )`, `$( … )`, `` `…` ``). */
+/**
+ * One simple command, its heredoc bodies, and how many subshells deep it runs (`( … )`, `$( … )`, `` `…` ``).
+ * `startsWithRule`: its text as written starts like the ask rules `Bash(rm *)`, `Bash(mv *)` and `Bash(cp *)`.
+ */
 interface Command {
   words: Word[];
   heredocs: string[];
   level: number;
+  startsWithRule: boolean;
 }
+
+/** The ask rules in .claude/settings.json; a test in guard.test.ts fails if one of them is removed. */
+const ASK_RULES = /(?:rm|mv|cp) /y;
 
 /** A heredoc whose body is still to come; `sink` is the command's `heredocs`. `quoted`: the body is plain text. */
 interface PendingHeredoc {
@@ -199,6 +207,7 @@ function parseList(s: Scanner, stop: ')' | '`' | null): void {
   let text = '';
   let quoted = false;
   let inWord = false;
+  let start: number | undefined; // where the command's text starts
   let parens = 0;
   // Inside `[[ … ]]`, `<`, `>`, `&`, `|` and parentheses belong to the expression.
   let inTest = false as boolean; // set in endWord, which TypeScript's narrowing doesn't see
@@ -217,15 +226,19 @@ function parseList(s: Scanner, stop: ')' | '`' | null): void {
   };
   const endCommand = () => {
     endWord();
-    if (words.length > 0) s.out.push({ words, heredocs, level: s.level });
+    ASK_RULES.lastIndex = start ?? 0;
+    const startsWithRule = ASK_RULES.test(s.src);
+    if (words.length > 0) s.out.push({ words, heredocs, level: s.level, startsWithRule });
     words = [];
     heredocs = [];
+    start = undefined;
     inTest = false;
   };
 
   while (s.pos < s.src.length) {
     const c = s.src.charAt(s.pos);
     const next = s.src.charAt(s.pos + 1);
+    if (!' \t\n;&|()#'.includes(c)) start ??= s.pos;
 
     if (stop === '`' && c === '`') {
       endCommand();
@@ -641,8 +654,7 @@ function checkArgs(args: string[], depth: number, state: ScanState, stdin: strin
   }
   if (SHELLS.has(command)) {
     for (const source of shellCode(rest, state, stdin)) {
-      const child = childState(state, state.indirect || viaXargs);
-      const result = checkScript(source, depth + 1, child);
+      const result = checkScript(source, depth + 1, childState(state));
       if (result.block) return result;
     }
     return ALLOW;
@@ -665,7 +677,7 @@ function checkArgs(args: string[], depth: number, state: ScanState, stdin: strin
       }
     }
     for (const start of rest.includes('-delete') ? findStarts(rest) : []) {
-      const result = checkWritePath(start, state, 'delete');
+      const result = checkWritePath(start, state, 'remove', 'find -delete');
       if (result.block) return result;
     }
     return ALLOW;
@@ -681,12 +693,12 @@ function checkArgs(args: string[], depth: number, state: ScanState, stdin: strin
     for (const name of names) topFrame(state).vars.delete(name);
     return ALLOW;
   }
+  const isHidden = CHANGES_FILES.has(command) && !state.isRuleMatched;
   for (const { path, effect } of writtenPaths(command, rest)) {
-    const isHiddenRm = command === 'rm' && state.indirect;
-    const result = checkWritePath(path, state, isHiddenRm ? 'delete' : effect);
+    const result = checkWritePath(path, state, effect, isHidden ? command : undefined);
     if (result.block) return result;
   }
-  if (viaXargs && (command === 'rm' || writesContent(command, rest))) {
+  if (viaXargs && (CHANGES_FILES.has(command) || writesContent(command, rest))) {
     state.asks.push(
       `xargs passes files to ${command}, which changes or deletes them, and the guard can't tell which files.`,
     );
@@ -867,29 +879,35 @@ function contains(dir: string, path: string): boolean {
   return dir === path || dir === '/' || path.startsWith(`${dir}/`);
 }
 
-/**
- * What a command does to a path: writes content, removes or moves it, or only touches it (touch, mkdir, cp, …).
- * `delete` is `find -delete`, or rm behind find or xargs: like `remove`, but no ask rule covers it, so the guard asks.
- */
-type Effect = 'content' | 'remove' | 'delete' | 'touch';
+/** What a command does to a path: writes content, removes or moves it, or only touches it (touch, mkdir, cp, …). */
+type Effect = 'content' | 'remove' | 'touch';
 
-function checkWritePath(raw: string, state: ScanState, effect: Effect): GuardResult {
+/**
+ * Blocks or asks about a write to `raw`. `hidden`: the command's name if it needs the user's OK but no ask rule in
+ * .claude/settings.json matches it, so that the guard has to ask.
+ */
+function checkWritePath(
+  raw: string,
+  state: ScanState,
+  effect: Effect,
+  hidden?: string,
+): GuardResult {
   if (raw === '' || raw === '-') return ALLOW;
   const { path, unknown } = locate(raw, state);
   // As written and as the real path: a link in a protected folder is protected, wherever it points.
   const places = [trimSlash(posix.normalize(path)), realPath(path)];
-  const removes = effect === 'remove' || effect === 'delete';
   for (const place of places) {
     if (place.split('/').includes('.git')) return gitWriteBlocked(raw);
-    if (rootsOf(state).some((root) => isProtected(place, root, removes))) {
+    if (rootsOf(state).some((root) => isProtected(place, root, effect === 'remove'))) {
       return protectedWriteBlocked(raw);
     }
   }
-  // cp, mv and rm have ask rules of their own (.claude/settings.json); touch and mkdir write no content.
-  if (effect === 'remove' || effect === 'touch') return ALLOW;
   const inRepo = places.some((place) => rootsOf(state).some((root) => contains(root, place)));
-  if (effect === 'delete') {
-    if (unknown || inRepo) state.asks.push(`find or xargs would delete files in ${raw}.`);
+  if (effect !== 'content') {
+    // Without `hidden`, an ask rule matches (rm, mv, cp), or the command writes no content (touch, mkdir).
+    if (hidden !== undefined && (unknown || inRepo)) {
+      state.asks.push(`${hidden} would change or delete ${raw}, and no ask rule matches it here.`);
+    }
     return ALLOW;
   }
   if (unknown) {
@@ -914,6 +932,8 @@ function isProtected(path: string, root: string, removes: boolean): boolean {
 /** Commands that write every path they are given, and those that write only the destination. */
 const WRITES_ALL = new Set(['touch', 'tee', 'truncate', 'chmod', 'chown', 'mkdir']);
 const REMOVES_ALL = new Set(['rm', 'rmdir', 'unlink', 'mv']);
+/** Those that need the user's OK for a repo file: by an ask rule, or by the guard where no rule matches. */
+const CHANGES_FILES = new Set(['rm', 'mv', 'cp', 'unlink']);
 const WRITES_DESTINATION = new Set(['cp', 'ln', 'install', 'rsync']);
 /** Those of them that put new content into the file, and have no ask rule in .claude/settings.json. */
 const WRITES_CONTENT = new Set(['tee', 'truncate', 'install', 'rsync']);
@@ -932,9 +952,12 @@ function writtenPaths(command: string, args: string[]): { path: string; effect: 
   const effect = WRITES_CONTENT.has(command) ? 'content' : 'touch';
   const paths = (list: string[], effect: Effect) => list.map((path) => ({ path, effect }));
   if (WRITES_ALL.has(command)) return paths(positionals, effect);
-  if (REMOVES_ALL.has(command)) return paths(positionals, 'remove');
+  const target = command === 'rsync' ? undefined : targetDirectory(args); // rsync's -t keeps the times
+  if (REMOVES_ALL.has(command)) {
+    const isMoveInto = command === 'mv' && target !== undefined;
+    return paths(isMoveInto ? [...positionals, target] : positionals, 'remove');
+  }
   if (WRITES_DESTINATION.has(command)) {
-    const target = targetDirectory(args);
     const destination = target ?? positionals[positionals.length - 1];
     const isRemote = command === 'rsync' && /^[^/]+:/.test(destination ?? ''); // host:path
     return destination === undefined || isRemote ? [] : paths([destination], effect);
@@ -988,12 +1011,14 @@ function below(directory: string, path: string): string {
   return directory === '.' || /^[/~$`]/.test(path) ? path : `${directory}/${path}`;
 }
 
-/** `-t DIR` / `--target-directory=DIR` of cp, mv, ln, install. */
+/** `-t DIR`, `-tDIR`, `-rt DIR` or `--target-directory=DIR` of cp, mv, ln, install. */
 function targetDirectory(args: string[]): string | undefined {
-  const index = args.indexOf('-t');
-  if (index >= 0) return args[index + 1];
-  const long = args.find((arg) => arg.startsWith('--target-directory='));
-  return long?.slice('--target-directory='.length);
+  for (const [i, arg] of args.entries()) {
+    // The letters before the t are options without a value, so that `-oroot` of install isn't read as -t.
+    const value = /^(?:-[abdfilnpruvxHLPRT]*t|--target-directory(?:=|$))(.*)$/s.exec(arg)?.[1];
+    if (value !== undefined) return value === '' ? args[i + 1] : value;
+  }
+  return undefined;
 }
 
 /**
@@ -1011,7 +1036,7 @@ function findActions(
   for (let i = 0; i < args.length; i++) {
     const form = /^-(?:exec|ok)(dir)?$/.exec(args[i] ?? '');
     if (!form) continue;
-    const child = childState(state, true);
+    const child = childState(state);
     const isInFolder = form[1] !== undefined;
     if (isInFolder) {
       const frame = topFrame(child);

@@ -995,6 +995,96 @@ describe('checkBashCommand — where a write lands', () => {
     expect(decide(command)).toBe('allow');
   });
 
+  // rm, mv and cp have ask rules in .claude/settings.json, but those only match a command whose text starts with the
+  // name. Everywhere else the guard asks; unlink has no rule at all.
+  const nestings = [
+    'bash -c "CMD"',
+    'sh -c "CMD"',
+    'eval "CMD"',
+    'bash <<EOF\nCMD\nEOF',
+    'find docs -name x -exec CMD \\;',
+    '(CMD)',
+    'echo "$(CMD)"',
+    'echo `CMD`',
+    'if true; then CMD; fi',
+    '{ CMD; }',
+    'env CMD',
+    'timeout 5 CMD',
+    'A=1 CMD',
+    '/bin/CMD',
+    '\\CMD',
+    '>/dev/null CMD',
+  ];
+  const nest = (commands: string[]) =>
+    commands.flatMap((command) => nestings.map((nesting) => nesting.replace('CMD', () => command)));
+
+  it.each([
+    ...nest([
+      'rm docs/x.md',
+      'mv docs/x.md BASE/outside/y',
+      'mv BASE/outside/x docs/y.md',
+      'cp BASE/outside/x docs/x.md',
+      'unlink docs/x.md',
+    ]),
+    'unlink docs/x.md',
+    'R=rm; $R docs/x.md',
+    '"rm" docs/x.md',
+    'bash -c "rm $UNKNOWN"',
+    'cd BASE/outside/missing; bash -c "rm x.md"', // the cd fails, so it runs in the repo
+    'bash -c "mv -t docs BASE/outside/x"',
+    'bash -c "mv --target-directory=docs BASE/outside/x"',
+    'bash -c "cp -tdocs BASE/outside/x"',
+    'ls | xargs mv -t docs',
+    'ls | xargs cp -t docs',
+    'ls | xargs unlink',
+  ])('asks where the ask rules cannot see rm, mv, cp or unlink: %j', (command) => {
+    expect(decide(command)).toBe('ask');
+  });
+
+  it.each([
+    ['rm.sh', 'rm docs/x.md'],
+    ['mv.sh', 'mv docs/x.md docs/y.md'],
+    ['cp.sh', `cp ${outside}/x docs/x.md`],
+    ['unlink.sh', 'unlink docs/x.md'],
+  ])('asks about a script file outside the repo: %s', (file, code) => {
+    writeFileSync(join(outside, file), `${code}\n`);
+    expect(decide(`bash BASE/outside/${file}`)).toBe('ask');
+    expect(decide(`source BASE/outside/${file}`)).toBe('ask');
+    expect(decide(`BASE/outside/${file}`)).toBe('ask');
+  });
+
+  it.each([
+    ...nest([
+      'rm lefthook.yml',
+      'mv lefthook.yml BASE/outside/y',
+      'cp BASE/outside/x lefthook.yml',
+      'unlink lefthook.yml',
+    ]),
+    'mv --target-directory=.claude BASE/outside/x',
+    'mv -t.claude BASE/outside/x',
+    'cp -t.claude BASE/outside/x',
+    'cp -rt .claude BASE/outside/x',
+    'rsync -t BASE/outside/x lefthook.yml', // for rsync, -t keeps the times
+    'rsync -t BASE/outside/x docs/x.md', // not protected, but rsync writes content
+  ])('blocks rm, mv, cp and unlink on protected files: %j', (command) => {
+    expect(decide(command)).toBe('block');
+  });
+
+  it.each([
+    ...nest([
+      'rm BASE/outside/x',
+      'mv BASE/outside/x BASE/outside/y',
+      'cp docs/x.md BASE/outside/x', // only reads the repo file
+      'unlink BASE/outside/x',
+    ]),
+    // here the ask rules match
+    'rm docs/x.md',
+    'cd docs && mv x.md y.md',
+    'true; cp BASE/outside/x docs/x.md 2>/dev/null',
+  ])('allows rm, mv, cp and unlink elsewhere: %j', (command) => {
+    expect(decide(command)).toBe('allow');
+  });
+
   it('says what to use instead', () => {
     const result = checkBashCommand('echo x > docs/x.md', { projectDir: root });
     const reason = result.block ? result.reason : '';
