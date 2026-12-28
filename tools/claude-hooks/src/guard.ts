@@ -8,8 +8,11 @@
 // sh -c "…", bash <<EOF, find -exec and eval), strips prefixes (VAR=x, env, timeout, pnpm exec, …), and reads git's subcommand after its
 // global options. It parses, it doesn't execute: commands built at runtime are not seen.
 
-import { readlinkSync, realpathSync, statSync } from 'node:fs';
+import { readFileSync, readlinkSync, realpathSync, statSync } from 'node:fs';
 import { posix } from 'node:path';
+
+import { findWrites } from './scripts.ts';
+import type { Language } from './scripts.ts';
 
 /** `ask`: why the user should decide; without it, Claude Code's own permission rules apply. */
 export type GuardResult = { block: false; ask?: string } | { block: true; reason: string };
@@ -663,6 +666,8 @@ function checkArgs(args: string[], depth: number, state: ScanState, stdin: strin
       `xargs passes files to ${command}, which writes to them, and the guard can't tell which files.`,
     );
   }
+  const script = checkInterpreter(command, rest, state, stdin);
+  if (script.block) return script;
   if (command === 'git') return checkGit(rest, state);
   if (command === 'lefthook') {
     return rest[skipOptions(rest, 0, new Set())] === 'uninstall'
@@ -685,8 +690,12 @@ function checkAssignment(name: string, value: string): GuardResult {
 // ---------------------------------------------------------------------------------------------------------------
 // Writes into .git/ and into the files that guard the workflow. Claude changes the protected files with the
 // Edit tool, which asks the user (.claude/settings.json); a Bash write would skip that prompt. A heuristic: it
-// knows the common writing commands and redirections, not interpreters (node -e, python -c). If content goes to a
-// file that can't be known from the command (`> $X`, files from xargs), the user is asked.
+// knows the common writing commands, redirections and scripts. If content goes to a file that can't be known from the
+// command (`> $X`, files from xargs), the user is asked.
+//
+// Not detected: compiled programs, modules a script imports, sed's own `w file`, archives (tar x, unzip), sort -o,
+// editors (ed, vim -c), code piped into an interpreter (`cat x | bash`), a symlink made and used in the same command,
+// and a `cd` that never takes effect (`false && cd /tmp; echo x > f`).
 //
 // Content for any other repo file is blocked as well: in TURN-51 a heredoc changed styles.css without a review.
 // cp, mv and rm only have ask rules, and touch, mkdir, chmod and ln write no content.
@@ -1020,6 +1029,109 @@ function perlInPlaceFiles(args: string[]): string[] | undefined {
     } else if (!arg.startsWith('-')) files.push(arg);
   }
   return hasCode ? files : files.slice(1); // without -e, the first one is the script
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Scripts that write files: node and python code (scripts.ts finds the paths), and one-liners in perl, ruby and awk,
+// where the guard only sees that they write.
+
+/** `code`: the options that take code. `value`: other options whose value isn't the script file. */
+interface Interpreter {
+  language: Language;
+  code: RegExp;
+  value: RegExp;
+}
+
+const NODE: Interpreter = {
+  language: 'node',
+  code: /^(?:-e|-p|-pe|--eval|--print)$/,
+  value: /^(?:-r|--require|--import|--loader|-C|--conditions)$/,
+};
+const PYTHON: Interpreter = {
+  language: 'python',
+  code: /^-[A-Za-z]*c$/,
+  value: /^-[WX]$/,
+};
+
+function interpreterOf(command: string): Interpreter | undefined {
+  if (command === 'node') return NODE;
+  return /^python[\d.]*$/.test(command) ? PYTHON : undefined;
+}
+
+function checkInterpreter(
+  command: string,
+  args: string[],
+  state: ScanState,
+  stdin: string[],
+): GuardResult {
+  const interpreter = interpreterOf(command);
+  if (interpreter === undefined) {
+    if (oneLinerWrites(command, args)) {
+      state.asks.push(`the ${command} code writes a file, and the guard can't tell which one.`);
+    }
+    return ALLOW;
+  }
+  for (const code of scriptCode(interpreter, args, state, stdin)) {
+    const { paths, unknown } = findWrites(code, interpreter.language);
+    for (const path of paths) {
+      const result = checkWritePath(path, state, 'content');
+      if (result.block) return result;
+    }
+    for (const call of unknown) {
+      state.asks.push(
+        `the ${interpreter.language} script uses ${call}, and the guard can't tell which files it writes.`,
+      );
+    }
+  }
+  return ALLOW;
+}
+
+/** The code an interpreter will run: from its option, a script file outside the repo, or stdin. */
+function scriptCode(
+  { code, value }: Interpreter,
+  args: string[],
+  state: ScanState,
+  stdin: string[],
+): string[] {
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] ?? '';
+    if (code.test(arg)) return [args[i + 1] ?? ''];
+    if (arg.startsWith('--eval=')) return [arg.slice('--eval='.length)];
+    if (arg === '-m') return []; // an installed python module
+    if (arg === '-') return stdin;
+    if (value.test(arg)) i++;
+    else if (!arg.startsWith('-')) return readScriptFile(arg, state);
+  }
+  return stdin;
+}
+
+/** The content of a script file. One in the repo isn't read: its code went through review. */
+function readScriptFile(raw: string, state: ScanState): string[] {
+  const { path, unknown } = locate(raw, state);
+  const real = realPath(path);
+  if (!unknown && rootsOf(state).some((root) => contains(root, real))) return [];
+  try {
+    if (!unknown) return [readFileSync(real, 'utf8')];
+  } catch {
+    // missing or unreadable: ask below
+  }
+  state.asks.push(
+    `the guard can't read the script ${raw}, so it can't tell which files it writes.`,
+  );
+  return [];
+}
+
+/** True if perl -e, ruby -e or awk code writes a file or starts a program. */
+function oneLinerWrites(command: string, args: string[]): boolean {
+  if (command === 'perl' || command === 'ruby') {
+    const code = args.filter((_, i) => /^-[^-]*[eE]$/.test(args[i - 1] ?? '')).join('\n');
+    return command === 'perl'
+      ? /\bopen\b[^;]*>|\b(?:system|exec)\b/.test(code)
+      : /\b(?:File|IO)\.(?:bin)?write\b|\bFile\.open\([^)]*,\s*['"][^'"]*[wa+]|\b(?:system|exec)\b/.test(
+          code,
+        );
+  }
+  return /^[gmn]?awk$/.test(command) && args.some((arg) => /\bprintf?\b[^;}]*>\s*"/.test(arg));
 }
 
 // ---------------------------------------------------------------------------------------------------------------

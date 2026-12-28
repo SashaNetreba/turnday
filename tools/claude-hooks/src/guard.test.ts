@@ -688,6 +688,92 @@ describe('checkBashCommand — where a write lands', () => {
     expect(decide(command)).toBe('block');
   });
 
+  // Script files the guard reads before they run.
+  writeFileSync(join(outside, 'to-docs.mjs'), "fs.writeFileSync('docs/x.md', 'x');");
+  writeFileSync(join(outside, 'to-docs.py'), "open('docs/x.md', 'w').write('x')");
+  writeFileSync(join(outside, 'computed.mjs'), 'fs.writeFileSync(process.argv[2], x);');
+  writeFileSync(join(outside, 'harmless.mjs'), "console.log(fs.readFileSync('docs/x.md'));");
+  writeFileSync(join(root, 'docs/generate.mjs'), "fs.writeFileSync('docs/x.md', 'x');");
+
+  it.each([
+    // node
+    'node -e "fs.writeFileSync(\'docs/x.md\', 1)"',
+    'node --eval "fs.writeFileSync(\'docs/x.md\', 1)"',
+    'node --eval="fs.writeFileSync(\'docs/x.md\', 1)"',
+    'node -p "fs.writeFileSync(\'docs/x.md\', 1)"',
+    'node -pe "fs.writeFileSync(\'docs/x.md\', 1)"',
+    'node --input-type=module -e "fs.writeFileSync(\'docs/x.md\', 1)"',
+    "node <<'EOF'\nfs.writeFileSync('docs/x.md', 1)\nEOF",
+    "node - <<'EOF'\nfs.writeFileSync('docs/x.md', 1)\nEOF",
+    'node <<< "fs.writeFileSync(\'docs/x.md\', 1)"',
+    'node BASE/outside/to-docs.mjs',
+    'node --no-warnings BASE/outside/to-docs.mjs',
+    'node -r ./docs/setup.js BASE/outside/to-docs.mjs',
+    // python
+    "python3 -c \"open('docs/x.md', 'w')\"",
+    "python -c \"open('docs/x.md', 'w')\"",
+    "python3.12 -Ic \"open('docs/x.md', 'w')\"",
+    "python3 <<'EOF'\np = 'docs/x.md'\ns = open(p).read()\nopen(p, 'w').write(s)\nEOF",
+    "python3 - <<'EOF'\nopen('docs/x.md', 'w')\nEOF",
+    'python3 BASE/outside/to-docs.py',
+    'python3 -W ignore BASE/outside/to-docs.py',
+    // the path is checked like any other
+    "python3 -c \"open('BASE/repo/docs/x.md', 'w')\"",
+    "python3 -c \"open('BASE/outside/to-repo/docs/x.md', 'w')\"",
+    "cd docs && python3 -c \"open('x.md', 'w')\"",
+    "python3 -c \"open(f'docs/{name}.md', 'w')\"",
+    "python3 -c \"open('lefthook.yml', 'w')\"",
+    "env A=1 python3 -c \"open('docs/x.md', 'w')\"",
+    'bash -c "python3 BASE/outside/to-docs.py"',
+    "python3 -c \"open(x, 'w'); open('docs/x.md', 'w')\"", // a block wins over an ask
+  ])('blocks a script that writes a repo file: %j', (command) => {
+    expect(decide(command)).toBe('block');
+  });
+
+  it.each([
+    'node -e "fs.writeFileSync(process.argv[1], 1)" docs/x.md',
+    'node BASE/outside/computed.mjs docs/x.md',
+    'python3 -c "import subprocess"',
+    // the guard can't read the script
+    'node BASE/outside/not-there-yet.mjs',
+    "cat > BASE/outside/new.py <<'EOF'\nx\nEOF\npython3 BASE/outside/new.py",
+    'node $UNKNOWN',
+    // these languages: only that they write, not where
+    'perl -e \'open(F, ">docs/x.md")\'',
+    'perl -e \'open(my $f, ">>", $p)\'',
+    'perl -e \'system("tee docs/x.md")\'',
+    'ruby -e \'File.write("docs/x.md", "x")\'',
+    'ruby -e \'File.open("docs/x.md", "w")\'',
+    'ruby -e \'system("tee docs/x.md")\'',
+    'awk \'{ print > "docs/x.md" }\' BASE/outside/x',
+    'awk -F, \'{ print $1 >> "docs/x.md" }\' BASE/outside/x',
+    'gawk \'{ printf "%s", $1 > "docs/x.md" }\' BASE/outside/x',
+  ])('asks about a script: %j', (command) => {
+    expect(decide(command)).toBe('ask');
+  });
+
+  it.each([
+    'node -e "console.log(1)"',
+    'node -e "fs.writeFileSync(\'BASE/outside/x\', 1)"',
+    "python3 -c \"open('BASE/outside/x', 'w')\"",
+    'python3 -c "print(open(\'docs/x.md\').read())"',
+    "cd BASE/outside && python3 -c \"open('x.md', 'w')\"",
+    'node BASE/outside/harmless.mjs docs/x.md',
+    'node docs/generate.mjs', // a script in the repo: its code was reviewed
+    'node --version',
+    'python3 -m json.tool docs/x.json',
+    'cd BASE/outside && python3 -m json.tool x.json', // json.tool isn't a script file here
+    'cat BASE/outside/x | node -e "console.log(\'docs/x.md\')"',
+    "node docs/generate.mjs <<'EOF'\nfs.writeFileSync('docs/x.md', 1)\nEOF", // stdin is its data
+    "perl -ne 'print if /a > b/' docs/x.md",
+    'perl -e \'open(F, "<docs/x.md")\'',
+    'ruby -e \'puts File.read("docs/x.md")\'',
+    "awk '$1 > 5' docs/x.md",
+    "awk '{ print $1 }' docs/x.md",
+  ])('allows a script: %j', (command) => {
+    expect(decide(command)).toBe('allow');
+  });
+
   it('says what to use instead', () => {
     const result = checkBashCommand('echo x > docs/x.md', { projectDir: root });
     const reason = result.block ? result.reason : '';
