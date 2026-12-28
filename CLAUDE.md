@@ -71,8 +71,9 @@ Hard rules:
 - Significant technical decisions get an ADR in `docs/adr/` (use the `/adr` skill).
 - Prefer plain functions and small types over classes in the domain.
 - No `any`. `strict: true` in every tsconfig.
-- Run repo tools through `pnpm` scripts, never `npx`; `pnpm exec` asks first (ask rules in `.claude/settings.json`).
-  Not covered by the ask rules: `pnpm exec` with `-C`, `--dir` or `--recursive`. Don't use those forms either.
+- Run repo tools through `pnpm` scripts, never `npx` or `pnpx`. Those two, `pnpm exec` and `pnpm dlx` (with any options)
+  and a bare `pnpm <tool>` such as `pnpm prettier` ask first: ask rules in `.claude/settings.json`, checked by
+  `guard.test.ts`. A new dependency that installs a command needs its own ask rules; the same test fails without them.
 - One plain command per Bash call: no `cd`, loops or `bash -c` when separate calls will do. Every part of a compound
   command must be allowed, or the whole line waits for approval.
 - If a script stops because `node_modules` is out of date (`verifyDepsBeforeRun: error` in `pnpm-workspace.yaml`), run
@@ -88,7 +89,21 @@ Hard rules:
 - The guard also blocks commands that discard work (git reset, restore, checkout, switch -f, clean, stash drop/clear,
   branch -D); ask the user to run them in their own terminal. Switch branches with `git switch`. It blocks Bash
   writes into `.git/` and into the files the gate depends on (`.claude/`, `lefthook.yml`, `.github/`, …): change
-  those with the Edit tool, which asks the user.
+  those with the Edit tool, which asks the user. Deleting or moving them is blocked too, also with `git rm`, `git mv`
+  or node and python code.
+- `rm`, `mv`, `cp` and `unlink` on repo files ask the user: by an ask rule, or by the guard where no rule matches
+  (`bash -c`, `find -exec`, `xargs`, `/bin/rm`, a script file outside the repo). `find … -exec rm` and
+  `find … -delete` are blocked when a start path is or contains protected files (`find . …`): the guard can't tell which
+  files `find` will match. Start in a narrower folder.
+- Change repo files with the Edit or Write tool, or with a package script (`pnpm format`, `pnpm test:matrix`), never
+  from the shell. The guard blocks the usual ways to write one: redirections, heredocs, `tee`, `sed -i`, `perl -i`,
+  `dd`, `truncate`, `rsync`, `install`, `patch`, `git apply`, git's `--output`, and node, python or shell code, also in
+  a script file outside the repo.
+  - Write logs and other output to the scratchpad, with absolute paths.
+  - If the guard can't tell where a write goes or can't read a script, it asks the user (in auto mode it blocks). That
+    includes every perl, ruby or awk script file outside the repo: the guard doesn't read those languages.
+  - The guard catches habits and mistakes; it is no sandbox. "Not detected" in `tools/claude-hooks/src/guard.ts` lists
+    known ways past it, also for `git push` and the hooks. Not being blocked is no permission.
 
 ## Before every commit
 

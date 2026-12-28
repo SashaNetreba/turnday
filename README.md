@@ -134,8 +134,9 @@ The working agreement lives in the repo:
   commit; `pnpm verify`, `pnpm test:api`, a fresh traceability matrix and a history scan before every push. E2E runs in CI.
 - [.gitleaks.toml](.gitleaks.toml) — blocks secrets and real RezLynx guest lists, in the hooks and in CI. A
   [self-test](tools/gitleaks/self-test.sh) proves on every CI run that the rules still catch bad samples.
-- [.claude/hooks](.claude/hooks) — a guard that blocks `git push` and hook bypasses in Claude Code's Bash commands. It
-  exists because permission rules only match text: `git -C . push` slips past a `git push *` deny rule.
+- [.claude/hooks](.claude/hooks) — a guard that blocks the usual ways to push, bypass the hooks or write repo files from
+  the shell in Claude Code's Bash commands, so that I review file changes as edits. It exists because permission rules
+  only match text: `git -C . push` slips past a `git push *` deny rule. It is no sandbox.
 - [docs/test-strategy.md](docs/test-strategy.md) — test levels, principles and the test naming convention.
 
 Dependency updates come via Dependabot ([.github/dependabot.yml](.github/dependabot.yml)) and go through the same CI
