@@ -8,9 +8,11 @@
 // sh -c "…", bash <<EOF, find -exec and eval), strips prefixes (VAR=x, env, timeout, pnpm exec, …), and reads git's subcommand after its
 // global options. It parses, it doesn't execute: commands built at runtime are not seen.
 
+import { readlinkSync, realpathSync, statSync } from 'node:fs';
 import { posix } from 'node:path';
 
-export type GuardResult = { block: false } | { block: true; reason: string };
+/** `ask`: why the user should decide; without it, Claude Code's own permission rules apply. */
+export type GuardResult = { block: false; ask?: string } | { block: true; reason: string };
 
 const ALLOW: GuardResult = { block: false };
 const MAX_DEPTH = 5;
@@ -26,28 +28,48 @@ const pushBlocked = (how: string) =>
 const bypassBlocked = (how: string) =>
   block(`git hooks are never bypassed (${how}). Fix what the hook reports instead (CLAUDE.md).`);
 
-/** Where the command runs: the project root and the shell's working directory (absolute paths). */
+/** Where the command runs: the project root, the shell's working directory (absolute paths) and its environment. */
 export interface GuardContext {
   projectDir?: string | undefined;
   cwd?: string | undefined;
+  env?: Readonly<Record<string, string | undefined>> | undefined;
 }
 
-/** What one subshell level knows: its working directory and the variables assigned so far. */
+/** The environment variables that paths are written with; any other one counts as unknown. */
+const PATH_VARIABLES = ['HOME', 'TMPDIR', 'CLAUDE_PROJECT_DIR'];
+
+/**
+ * What one subshell level knows: its working directory and the variables assigned so far. `known` is false after a
+ * `cd` to a directory that is missing or can't be read from the command; `dir` is then only the best guess.
+ */
 interface Frame {
   dir: string;
+  known: boolean;
   vars: Map<string, string>;
 }
 
-/** `frames[n]` is subshell level n. Without a project dir, the cwd (or a placeholder) stands for the root. */
+/**
+ * `frames[n]` is subshell level n. Without a project dir, the cwd (or a placeholder) stands for the root. `asks` collects
+ * the reasons to ask the user; the scan goes on after one, because a block later in the command wins.
+ */
 interface ScanState {
   root: string;
   frames: Frame[];
+  asks: string[];
 }
 
 export function checkBashCommand(command: string, context: GuardContext = {}): GuardResult {
   const root = trimSlash(context.projectDir ?? context.cwd ?? '/project');
   const dir = trimSlash(context.cwd ?? root);
-  return checkScript(command, 0, { root, frames: [{ dir, vars: new Map() }] });
+  const vars = new Map([['PWD', dir]]);
+  for (const name of PATH_VARIABLES) {
+    const value = context.env?.[name];
+    if (value !== undefined && value !== '') vars.set(name, value);
+  }
+  const state: ScanState = { root, frames: [{ dir, known: true, vars }], asks: [] };
+  const result = checkScript(command, 0, state);
+  const ask = state.asks[0];
+  return result.block || ask === undefined ? result : { block: false, ask };
 }
 
 function trimSlash(path: string): string {
@@ -61,7 +83,7 @@ function topFrame(state: ScanState): Frame {
 }
 
 function copyFrame(frame: Frame): Frame {
-  return { dir: frame.dir, vars: new Map(frame.vars) };
+  return { dir: frame.dir, known: frame.known, vars: new Map(frame.vars) };
 }
 
 /** Enters or leaves subshells so that `cd` and variables inside `( … )` don't leak out. */
@@ -72,7 +94,7 @@ function enterLevel(state: ScanState, level: number): void {
 
 /** A `bash -c` / eval script starts where its caller is, in a shell of its own. */
 function childState(state: ScanState): ScanState {
-  return { root: state.root, frames: [copyFrame(topFrame(state))] };
+  return { root: state.root, frames: [copyFrame(topFrame(state))], asks: state.asks };
 }
 
 /** Substitutes `$NAME` / `${NAME}` assigned earlier in the same command line; others stay as written. */
@@ -99,7 +121,7 @@ function checkScript(source: string, depth: number, state: ScanState): GuardResu
     const expanded = words.map((word) => ({ ...word, text: expand(word.text, vars) }));
     const { args, writes, hereStrings } = splitRedirections(expanded);
     for (const target of writes) {
-      const result = checkWritePath(target, state, false);
+      const result = checkWritePath(target, state, 'content');
       if (result.block) return result;
     }
     const result = checkArgs(args, depth, state, [...heredocs, ...hereStrings]);
@@ -124,9 +146,10 @@ interface Command {
   level: number;
 }
 
-/** A heredoc whose body is still to come; `sink` is the command's `heredocs`. */
+/** A heredoc whose body is still to come; `sink` is the command's `heredocs`. `quoted`: the body is plain text. */
 interface PendingHeredoc {
   delimiter: string;
+  quoted: boolean;
   stripTabs: boolean;
   sink: string[];
 }
@@ -214,7 +237,7 @@ function parseList(s: Scanner, stop: ')' | '`' | null): void {
     if (c === '(' && next === '(') {
       const end = arithmeticEnd(s.src, s.pos);
       if (end !== undefined) {
-        parseArithmetic(s, end);
+        parseSubstitutions(s, end);
         text += '((…))';
         inWord = true;
         continue;
@@ -296,7 +319,7 @@ function parseList(s: Scanner, stop: ')' | '`' | null): void {
       const stripTabs = s.src.charAt(s.pos) === '-';
       if (stripTabs) s.pos++;
       while (s.src.charAt(s.pos) === ' ' || s.src.charAt(s.pos) === '\t') s.pos++;
-      pending.push({ delimiter: readHeredocDelimiter(s), stripTabs, sink: heredocs });
+      pending.push({ ...readHeredocDelimiter(s), stripTabs, sink: heredocs });
       continue;
     }
     if (c === '<' || c === '>' || (c === '&' && next === '>')) {
@@ -330,7 +353,7 @@ function parseDollarParen(s: Scanner): void {
   const end = arithmeticEnd(s.src, s.pos + 1);
   s.pos += 1;
   if (end !== undefined) {
-    parseArithmetic(s, end);
+    parseSubstitutions(s, end);
     return;
   }
   s.pos += 1;
@@ -360,10 +383,11 @@ function arithmeticEnd(src: string, from: number): number | undefined {
   return undefined;
 }
 
-/** Skips arithmetic up to `end`, but parses the command substitutions in it: those run. */
-function parseArithmetic(s: Scanner, end: number): void {
+/** Skips arithmetic or a heredoc body up to `end`, but parses the command substitutions in it: those run. */
+function parseSubstitutions(s: Scanner, end: number): void {
   while (s.pos < end) {
-    if (s.src.startsWith('$(', s.pos)) parseDollarParen(s);
+    if (s.src.charAt(s.pos) === '\\') s.pos += 2;
+    else if (s.src.startsWith('$(', s.pos)) parseDollarParen(s);
     else if (s.src.charAt(s.pos) === '`') {
       s.pos++;
       parseSubshell(s, '`');
@@ -402,8 +426,9 @@ function readDoubleQuoted(s: Scanner): string {
   throw new Error('unterminated double quote');
 }
 
-function readHeredocDelimiter(s: Scanner): string {
+function readHeredocDelimiter(s: Scanner): { delimiter: string; quoted: boolean } {
   let delimiter = '';
+  let quoted = false;
   while (s.pos < s.src.length) {
     const c = s.src.charAt(s.pos);
     if (' \t\n;|&<>()'.includes(c)) break;
@@ -411,10 +436,12 @@ function readHeredocDelimiter(s: Scanner): string {
       const end = s.src.indexOf(c, s.pos + 1);
       if (end < 0) throw new Error('unterminated quote in a heredoc delimiter');
       delimiter += s.src.slice(s.pos + 1, end);
+      quoted = true;
       s.pos = end + 1;
       continue;
     }
     if (c === '\\') {
+      quoted = true;
       delimiter += s.src.charAt(s.pos + 1);
       s.pos += 2;
       continue;
@@ -423,15 +450,16 @@ function readHeredocDelimiter(s: Scanner): string {
     s.pos++;
   }
   if (delimiter === '') throw new Error('heredoc without a delimiter');
-  return delimiter;
+  return { delimiter, quoted };
 }
 
 /**
  * Heredoc bodies are data (a commit message, a file), not commands: they go to the command they belong to, which
- * only reads them as a script if it is a shell (`bash <<EOF`).
+ * only reads them as a script if it is a shell (`bash <<EOF`). In an unquoted heredoc, though, the shell itself runs
+ * every `$( … )` and `` `…` `` to build the text.
  */
 function readHeredocBodies(s: Scanner, pending: PendingHeredoc[]): void {
-  for (const { delimiter, stripTabs, sink } of pending) {
+  for (const { delimiter, quoted, stripTabs, sink } of pending) {
     const body: string[] = [];
     while (s.pos < s.src.length) {
       const newline = s.src.indexOf('\n', s.pos);
@@ -442,7 +470,9 @@ function readHeredocBodies(s: Scanner, pending: PendingHeredoc[]): void {
       if (line === delimiter) break;
       body.push(line);
     }
-    sink.push(body.join('\n'));
+    const text = body.join('\n');
+    sink.push(text);
+    if (!quoted) parseSubstitutions({ src: text, pos: 0, level: s.level, out: s.out }, text.length);
   }
 }
 
@@ -537,6 +567,7 @@ function skipOptions(args: string[], from: number, valueOptions: ReadonlySet<str
 function checkArgs(args: string[], depth: number, state: ScanState, stdin: string[]): GuardResult {
   // `D=.git` on its own sets a shell variable that later words may use (`touch $D/x`).
   const onlyAssignments = args.length > 0 && args.every((arg) => ASSIGNMENT.test(arg));
+  let viaXargs = false;
   let i = 0;
   // Strip everything that only prefixes the real command.
   for (;;) {
@@ -561,6 +592,7 @@ function checkArgs(args: string[], depth: number, state: ScanState, stdin: strin
     if (wrapperOptions) {
       i = skipOptions(args, i + 1, wrapperOptions);
       if (name === 'timeout') i++; // the duration
+      if (name === 'xargs') viaXargs = true;
       continue;
     }
     if (name === 'pnpm' || name === 'yarn') {
@@ -613,12 +645,23 @@ function checkArgs(args: string[], depth: number, state: ScanState, stdin: strin
   }
   if (command === 'eval') return checkScript(rest.join(' '), depth + 1, childState(state));
   if (command === 'cd' || command === 'pushd' || command === 'popd') {
-    changeDirectory(command === 'popd' ? undefined : rest, state);
+    changeDirectory(command, rest, state);
     return ALLOW;
   }
-  for (const { path, removes } of writtenPaths(command, rest)) {
-    const result = checkWritePath(path, state, removes);
+  if (command === 'for' || command === 'read') {
+    // These set variables to values the guard doesn't know.
+    const names = command === 'for' ? rest.slice(0, 1) : positionalArgs(rest);
+    for (const name of names) topFrame(state).vars.delete(name);
+    return ALLOW;
+  }
+  for (const { path, effect } of writtenPaths(command, rest)) {
+    const result = checkWritePath(path, state, effect);
     if (result.block) return result;
+  }
+  if (viaXargs && writesContent(command, rest)) {
+    state.asks.push(
+      `xargs passes files to ${command}, which writes to them, and the guard can't tell which files.`,
+    );
   }
   if (command === 'git') return checkGit(rest);
   if (command === 'lefthook') {
@@ -642,7 +685,8 @@ function checkAssignment(name: string, value: string): GuardResult {
 // ---------------------------------------------------------------------------------------------------------------
 // Writes into .git/ and into the files that guard the workflow. Claude changes the protected files with the
 // Edit tool, which asks the user (.claude/settings.json); a Bash write would skip that prompt. A heuristic: it
-// knows the common writing commands and redirections, not interpreters (node -e, python -c) or xargs input.
+// knows the common writing commands and redirections, not interpreters (node -e, python -c). If content goes to a
+// file that can't be known from the command (`> $X`, files from xargs), the user is asked.
 
 // Kept in step with the Edit ask rules in .claude/settings.json by a test in guard.test.ts.
 export const PROTECTED_DIRS = ['.claude', '.github', 'tools/claude-hooks', 'tools/gitleaks'];
@@ -674,17 +718,98 @@ function recordAssignments(args: string[], state: ScanState): void {
   }
 }
 
-/** Follows `cd <dir>`. A target it can't know (`cd`, `cd -`, `~`, `$X`, `$(…)`, popd) counts as the root. */
-function changeDirectory(args: string[] | undefined, state: ScanState): void {
+/**
+ * Follows `cd <dir>`. A target it can't know (`cd -`, `$X`, `$(…)`, popd) counts as the root, so that protected files
+ * stay blocked. A missing directory isn't known either: `cd` fails there, and the shell stays where it was.
+ */
+function changeDirectory(command: string, args: string[], state: ScanState): void {
   const frame = topFrame(state);
-  const target = args?.find((arg) => !arg.startsWith('-') || arg === '-');
-  const unknown =
-    target === undefined || target === '-' || target.startsWith('~') || /[$`]/.test(target);
-  frame.dir = unknown ? state.root : resolvePath(target, frame.dir);
+  const named = args.find((arg) => !arg.startsWith('-') || arg === '-');
+  // `-` is the previous directory; popd and a bare pushd also go to one the guard doesn't track.
+  const target = command === 'popd' ? '-' : (named ?? (command === 'cd' ? '~' : '-'));
+  const { path, dynamic, unknown } = locate(target, state);
+  const isUnknown = target === '-' || unknown || dynamic;
+  frame.dir = isUnknown ? state.root : trimSlash(posix.normalize(path));
+  frame.known = !isUnknown && isDirectory(frame.dir);
+  if (isUnknown) frame.vars.delete('PWD');
+  else frame.vars.set('PWD', frame.dir);
 }
 
-function resolvePath(path: string, dir: string): string {
-  return trimSlash(posix.normalize(path.startsWith('/') ? path : posix.join(dir, path)));
+function isDirectory(path: string): boolean {
+  return statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
+}
+
+/**
+ * `path`: absolute, `..` not yet resolved. `dynamic`: a part of it is only known when the command runs. `unknown`: it
+ * could be inside or outside the project (`docs/$X` is dynamic, but inside).
+ */
+interface Location {
+  path: string;
+  dynamic: boolean;
+  unknown: boolean;
+}
+
+/** Where a path in the command points. */
+function locate(raw: string, state: ScanState): Location {
+  const { dir, known, vars } = topFrame(state);
+  const home = vars.get('HOME');
+  const text = home !== undefined && /^~(?:\/|$)/.test(raw) ? home + raw.slice(1) : raw;
+  const absolute = (path: string) => (path.startsWith('/') ? path : `${dir}/${path}`);
+  const isKnown = (path: string) => path.startsWith('/') || known;
+
+  // A variable, a substitution, a glob, `{a,b}`, or the `{}` of xargs.
+  const firstDynamic = text.search(/[$`*?[]|\{[^}]*,|\{\}/);
+  if (firstDynamic < 0) {
+    const unknown = text.startsWith('~') || !isKnown(text);
+    return { path: absolute(text), dynamic: false, unknown };
+  }
+  const fixed = text.slice(0, text.lastIndexOf('/', firstDynamic) + 1);
+  const rest = text.slice(fixed.length);
+  const start = trimSlash(posix.normalize(absolute(fixed)));
+  const isAboveRoot = rootsOf(state).some((root) => start !== root && contains(start, root));
+  const unknown =
+    !isKnown(text) ||
+    isAboveRoot ||
+    rest.split('/').includes('..') ||
+    (fixed === '' && /^[$`{~]/.test(rest));
+  return { path: absolute(text), dynamic: true, unknown };
+}
+
+/** The project root as given, and its real path if that differs. */
+function rootsOf(state: ScanState): string[] {
+  return [...new Set([state.root, realPath(state.root)])];
+}
+
+/**
+ * The path with every symlink resolved, the way the OS does it (`link/..` is the parent of the link's target). The
+ * parts that don't exist yet stay as written. On macOS this also gives the true letter case.
+ */
+function realPath(path: string, depth = 0): string {
+  let real = '/';
+  for (const part of path.split('/')) {
+    if (part === '' || part === '.') continue;
+    if (part === '..') {
+      real = posix.dirname(real);
+      continue;
+    }
+    const next = posix.join(real, part);
+    try {
+      real = realpathSync.native(next);
+    } catch {
+      const link = depth < MAX_DEPTH ? danglingLink(next) : undefined;
+      real = link === undefined ? next : realPath(posix.resolve(real, link), depth + 1);
+    }
+  }
+  return real;
+}
+
+/** The target of a symlink whose target doesn't exist: writing to the link creates that file. */
+function danglingLink(path: string): string | undefined {
+  try {
+    return readlinkSync(path);
+  } catch {
+    return undefined;
+  }
 }
 
 /** True if `dir` is `path` or one of its parents. */
@@ -692,44 +817,70 @@ function contains(dir: string, path: string): boolean {
   return dir === path || dir === '/' || path.startsWith(`${dir}/`);
 }
 
-function checkWritePath(raw: string, state: ScanState, removes: boolean): GuardResult {
-  if (raw === '' || raw === '-' || raw.startsWith('~')) return ALLOW;
-  const path = resolvePath(raw, topFrame(state).dir);
-  if (path.split('/').includes('.git')) return gitWriteBlocked(raw);
-  if (!contains(state.root, path)) {
-    // Outside the project; removing or moving a parent of it would take the project with it.
-    return removes && contains(path, state.root) ? protectedWriteBlocked(raw) : ALLOW;
+/** What a command does to a path: writes content, removes or moves it, or only touches it (touch, mkdir, cp, …). */
+type Effect = 'content' | 'remove' | 'touch';
+
+function checkWritePath(raw: string, state: ScanState, effect: Effect): GuardResult {
+  if (raw === '' || raw === '-') return ALLOW;
+  const { path, unknown } = locate(raw, state);
+  // As written and as the real path: a link in a protected folder is protected, wherever it points.
+  for (const place of [trimSlash(posix.normalize(path)), realPath(path)]) {
+    if (place.split('/').includes('.git')) return gitWriteBlocked(raw);
+    if (rootsOf(state).some((root) => isProtected(place, root, effect === 'remove'))) {
+      return protectedWriteBlocked(raw);
+    }
   }
-  const rel = path === state.root ? '' : path.slice(state.root.length + 1);
+  // cp, mv and rm have ask rules of their own (.claude/settings.json); touch and mkdir write no content.
+  if (unknown && effect === 'content') {
+    state.asks.push(`the command writes to ${raw}, and the guard can't tell which file that is.`);
+  }
+  return ALLOW;
+}
+
+function isProtected(path: string, root: string, removes: boolean): boolean {
+  // Outside the project; removing or moving a parent of it would take the project with it.
+  if (!contains(root, path)) return removes && contains(path, root);
+  const rel = path === root ? '' : path.slice(root.length + 1);
   const guarded = PROTECTED_FILES.includes(rel) || PROTECTED_DIRS.some((dir) => contains(dir, rel));
+  if (guarded) return true;
   // Removing or moving a parent directory (`rm -r tools`, `rm -rf .`) removes what it holds.
-  const holdsGuarded =
-    removes && (rel === '' || [...PROTECTED_DIRS, '.git'].some((dir) => dir.startsWith(`${rel}/`)));
-  return guarded || holdsGuarded ? protectedWriteBlocked(raw) : ALLOW;
+  return (
+    removes && (rel === '' || [...PROTECTED_DIRS, '.git'].some((dir) => dir.startsWith(`${rel}/`)))
+  );
 }
 
 /** Commands that write every path they are given, and those that write only the destination. */
 const WRITES_ALL = new Set(['touch', 'tee', 'truncate', 'chmod', 'chown', 'mkdir']);
 const REMOVES_ALL = new Set(['rm', 'rmdir', 'unlink', 'mv']);
 const WRITES_DESTINATION = new Set(['cp', 'ln', 'install', 'rsync']);
+/** Those of them that put new content into the file, and have no ask rule in .claude/settings.json. */
+const WRITES_CONTENT = new Set(['tee', 'truncate', 'install', 'rsync']);
 
-/** The paths a command writes (`removes`: deletes or moves them), or none if it only reads. */
-function writtenPaths(command: string, args: string[]): { path: string; removes: boolean }[] {
+/** True if the command writes content to the files it is given (sed and perl: only in place). */
+function writesContent(command: string, args: string[]): boolean {
+  if (command === 'sed') return sedInPlaceFiles(args) !== undefined;
+  if (command === 'perl') return perlInPlaceFiles(args) !== undefined;
+  return WRITES_CONTENT.has(command);
+}
+
+/** The paths a command writes, or none if it only reads. */
+function writtenPaths(command: string, args: string[]): { path: string; effect: Effect }[] {
   const positionals = positionalArgs(args);
-  const paths = (list: string[], removes: boolean) => list.map((path) => ({ path, removes }));
-  if (WRITES_ALL.has(command)) return paths(positionals, false);
-  if (REMOVES_ALL.has(command)) return paths(positionals, true);
+  const effect = WRITES_CONTENT.has(command) ? 'content' : 'touch';
+  const paths = (list: string[], effect: Effect) => list.map((path) => ({ path, effect }));
+  if (WRITES_ALL.has(command)) return paths(positionals, effect);
+  if (REMOVES_ALL.has(command)) return paths(positionals, 'remove');
   if (WRITES_DESTINATION.has(command)) {
     const target = targetDirectory(args);
     const destination = target ?? positionals[positionals.length - 1];
-    return destination === undefined ? [] : paths([destination], false);
+    return destination === undefined ? [] : paths([destination], effect);
   }
   if (command === 'dd') {
     const outputs = args.filter((arg) => arg.startsWith('of=')).map((arg) => arg.slice(3));
-    return paths(outputs, false);
+    return paths(outputs, 'content');
   }
-  if (command === 'sed') return paths(sedInPlaceFiles(args), false);
-  if (command === 'perl') return paths(perlInPlaceFiles(args), false);
+  if (command === 'sed') return paths(sedInPlaceFiles(args) ?? [], 'content');
+  if (command === 'perl') return paths(perlInPlaceFiles(args) ?? [], 'content');
   return [];
 }
 
@@ -782,12 +933,12 @@ function clusterHas(arg: string, flags: string, withValue: string): boolean {
 }
 
 /**
- * The files `sed -i` (macOS also: `-I`) edits; none without it. Without -e/-f, the first positional is the script.
- * The empty word in the macOS form `sed -i '' …` is the backup suffix.
+ * The files `sed -i` (macOS also: `-I`) edits; undefined without it. Without -e/-f, the first positional is the
+ * script. The empty word in the macOS form `sed -i '' …` is the backup suffix.
  */
-function sedInPlaceFiles(args: string[]): string[] {
+function sedInPlaceFiles(args: string[]): string[] | undefined {
   const isInPlace = (arg: string) => arg.startsWith('--in-place') || clusterHas(arg, 'iI', 'ef');
-  if (!args.some(isInPlace)) return [];
+  if (!args.some(isInPlace)) return undefined;
   const files: string[] = [];
   let hasScript = false;
   for (let i = 0; i < args.length; i++) {
@@ -808,9 +959,9 @@ function sedInPlaceFiles(args: string[]): string[] {
   return hasScript ? files : files.slice(1);
 }
 
-/** The files `perl -i` edits; none without -i. A cluster ending in e/E takes the code as the next word. */
-function perlInPlaceFiles(args: string[]): string[] {
-  if (!args.some((arg) => clusterHas(arg, 'i', 'eEmMIxDFV'))) return [];
+/** The files `perl -i` edits; undefined without -i. A cluster ending in e/E takes the code as the next word. */
+function perlInPlaceFiles(args: string[]): string[] | undefined {
+  if (!args.some((arg) => clusterHas(arg, 'i', 'eEmMIxDFV'))) return undefined;
   const files: string[] = [];
   for (let i = 0; i < args.length; i++) {
     const arg = args[i] ?? '';

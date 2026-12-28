@@ -1,11 +1,24 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 
 import { checkBashCommand, PROTECTED_DIRS, PROTECTED_FILES } from './guard.ts';
+import type { GuardContext } from './guard.ts';
 
 /** The commands that the dependencies of every workspace package install (the `bin` field of each). */
 function installedTools(): string[] {
@@ -198,6 +211,11 @@ describe('checkBashCommand — blocked', () => {
     'echo $((1 + $(git push)))',
     'echo $((1 + `git push`))',
     '((git push); echo a)',
+    // the shell runs $(…) and `…` in the body of an unquoted heredoc, whatever the command is
+    'cat <<EOF\n$(git push)\nEOF',
+    'cat <<EOF\ntext `git push` text\nEOF',
+    'cat <<-EOF\n\tit\'s "$(git push)"\n\tEOF',
+    'git commit -F - <<EOF\nfix: x\n\n$(git push)\nEOF',
     '[[ -n $(git push) ]]',
     'diff <(git push) x',
     // hook bypass
@@ -473,6 +491,139 @@ describe('checkBashCommand — Bash writes into .git/ and protected files are bl
   });
 });
 
+describe('checkBashCommand — where a write lands', () => {
+  // A real directory tree: symlinks and missing directories can't be checked on invented paths.
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'guard-test-')));
+  const root = join(base, 'repo');
+  const outside = join(base, 'outside');
+  mkdirSync(join(root, 'docs'), { recursive: true });
+  mkdirSync(join(root, '.github/workflows'), { recursive: true });
+  mkdirSync(outside);
+  writeFileSync(join(root, 'lefthook.yml'), '');
+  symlinkSync(root, join(outside, 'to-repo'));
+  symlinkSync(join(root, '.github/workflows'), join(outside, 'to-workflows'));
+  symlinkSync(join(root, '.gitleaksignore'), join(outside, 'dangling')); // the target doesn't exist
+  symlinkSync(outside, join(root, '.github/to-outside'));
+  afterAll(() => {
+    rmSync(base, { recursive: true });
+  });
+
+  const decide = (command: string, context: GuardContext = {}): 'allow' | 'ask' | 'block' => {
+    const env = { HOME: base, TMPDIR: `${outside}/` };
+    const result = checkBashCommand(command.replaceAll('BASE', base), {
+      projectDir: root,
+      cwd: root,
+      env,
+      ...context,
+    });
+    if (result.block) return 'block';
+    return result.ask === undefined ? 'allow' : 'ask';
+  };
+
+  it.each([
+    // the home directory and known variables
+    'echo x > ~/repo/lefthook.yml',
+    'echo x > $HOME/repo/lefthook.yml',
+    'echo x > "${HOME}/repo/lefthook.yml"',
+    'echo x > $TMPDIR/../repo/lefthook.yml',
+    'echo x > $PWD/lefthook.yml',
+    'cd .github && echo x > $PWD/ci.yml',
+    'cd ~/repo && echo x > lefthook.yml',
+    // symlinks into the repo
+    'echo x > BASE/outside/to-repo/lefthook.yml',
+    'echo x > BASE/outside/to-workflows/new.yml',
+    'echo x > BASE/outside/to-workflows/../dependabot.yml', // `..` leaves the link's target
+    'echo x > BASE/outside/dangling',
+    'cd BASE/outside/to-repo && echo x > lefthook.yml',
+    // a link in a protected folder counts as protected, wherever it points
+    'echo x > .github/to-outside/x',
+    // a partly unknown path: the fixed part is enough
+    'echo x > .github/workflows/$NAME.yml',
+    'echo x > .github/*.yml',
+    // a block wins over an ask, before or after it
+    'echo x > $UNKNOWN; echo x > lefthook.yml',
+    'echo x > lefthook.yml; echo x > $UNKNOWN',
+    'cd $UNKNOWN && echo x > lefthook.yml',
+    'cd - && echo x > lefthook.yml',
+    'cd BASE/outside/to-re* && echo x > lefthook.yml',
+  ])('blocks %j', (command) => {
+    expect(decide(command)).toBe('block');
+  });
+
+  it('finds the repo when the project path itself is a symlink', () => {
+    const viaLink = { projectDir: join(outside, 'to-repo'), cwd: join(outside, 'to-repo') };
+    expect(decide('echo x > BASE/repo/lefthook.yml', viaLink)).toBe('block');
+    expect(decide('echo x > lefthook.yml', viaLink)).toBe('block');
+  });
+
+  it.runIf(process.platform === 'darwin')('ignores letter case, like the macOS file system', () => {
+    expect(decide('echo x > LEFTHOOK.yml')).toBe('block');
+    expect(decide('echo x > BASE/REPO/lefthook.yml')).toBe('block');
+  });
+
+  it.each([
+    'echo x > $UNKNOWN',
+    'echo x > "$UNKNOWN/x.txt"',
+    'echo x > $(mktemp)',
+    'echo x > `mktemp`',
+    'echo x > "$1"',
+    'echo x > ~someone/x',
+    'echo x > /*/x', // could be the repo
+    'echo x > BASE/outside/$DIR/../x',
+    'echo x | tee $UNKNOWN',
+    'sed -i s/a/b/ $UNKNOWN',
+    'perl -i -pe s/a/b/ $UNKNOWN',
+    'bash -c "echo x > \\$UNKNOWN"',
+    'X=$(mktemp); echo x > $X',
+    // a variable that a loop or read sets again
+    'F=/tmp/x; for F in a b; do echo x > $F; done',
+    'F=/tmp/x; read -r F; echo x > $F',
+    // the files come from xargs' input
+    'ls | xargs sed -i s/a/b/',
+    'ls | xargs perl -pi -e s/a/b/',
+    'ls | xargs tee',
+    'ls | xargs -I{} sed -i s/a/b/ {}',
+    'ls | xargs -I{} sh -c "echo x > {}"',
+    // a relative path in a directory the guard can't know
+    'cd $UNKNOWN && echo x > x.txt',
+    'cd - && echo x > x.txt',
+    'popd; echo x > x.txt',
+    'cd BASE/outside/missing; echo x > x.txt', // cd fails, so this would write into the repo
+    'cd $UNKNOWN && cd sub && echo x > x.txt',
+    'cd $UNKNOWN && (echo x > x.txt)',
+  ])('asks about %j', (command) => {
+    expect(decide(command)).toBe('ask');
+  });
+
+  it('says what the user should decide about', () => {
+    const target = checkBashCommand('echo x > $UNKNOWN', { projectDir: root });
+    expect(!target.block && target.ask).toContain('$UNKNOWN');
+    const input = checkBashCommand('ls | xargs sed -i s/a/b/', { projectDir: root });
+    expect(!input.block && input.ask).toContain('xargs');
+  });
+
+  it.each([
+    'echo x > /dev/null',
+    'echo x > /dev/stdout',
+    'echo x > ~/notes.txt',
+    'echo x > $TMPDIR/x.txt',
+    'echo x > BASE/outside/lefthook.yml',
+    'echo x > BASE/outside/$NAME.txt',
+    'echo x > BASE/outside/{a,b}.txt',
+    'cd BASE/outside && echo x > lefthook.yml',
+    'cd $UNKNOWN && echo x > BASE/outside/x.txt',
+    'cd $UNKNOWN && cd BASE/outside && echo x > lefthook.yml',
+    '(cd $UNKNOWN); echo x > ../outside/x.txt', // the `cd` ends with the subshell
+    'cat < $UNKNOWN',
+    'sed -n 1p $UNKNOWN',
+    'ls | xargs sed -n 1p',
+    'ls | xargs grep x',
+    'mkdir -p $UNKNOWN', // writes no content
+  ])('allows %j', (command) => {
+    expect(decide(command)).toBe('allow');
+  });
+});
+
 describe('checkBashCommand — allowed', () => {
   it.each([
     'git status',
@@ -524,6 +675,13 @@ describe('checkBashCommand — allowed', () => {
     "git commit -m \"$(cat <<'EOF'\nfix: don't push yet\n\ngit push comes later\nEOF\n)\"",
     'cat <<EOF > notes.md\ngit push\nEOF',
     'bash x.sh <<EOF\ngit push\nEOF', // the script file is the program; stdin is its data
+    // a quoted delimiter or a backslash makes $(…) and `…` in a heredoc plain text
+    "cat <<'EOF'\n$(git push)\nEOF",
+    'cat <<"EOF"\n$(git push)\nEOF',
+    'cat <<\\EOF\n$(git push)\nEOF',
+    "cat <<'EOF'\n`git push`\nEOF",
+    'cat <<"EOF"\n`git push`\nEOF',
+    'cat <<EOF\n\\$(git push) \\`git push\\`\nEOF',
     'LEFTHOOK_VERBOSE=1 git commit -m x',
   ])('allows %j', (command) => {
     expect(checkBashCommand(command)).toEqual({ block: false });
@@ -539,11 +697,12 @@ describe('.claude/hooks/guard-bash.js — the entry Claude Code runs', () => {
       encoding: 'utf8',
       env: { ...process.env, CLAUDE_PROJECT_DIR: repo },
     });
-  const hookInput = (command: string) =>
+  const hookInput = (command: string, permissionMode = 'default') =>
     JSON.stringify({
       hook_event_name: 'PreToolUse',
       tool_name: 'Bash',
       cwd: repo,
+      permission_mode: permissionMode,
       tool_input: { command },
     });
 
@@ -565,11 +724,56 @@ describe('.claude/hooks/guard-bash.js — the entry Claude Code runs', () => {
     expect(result.stderr).toContain('discards work');
   });
 
-  it('exits 0 for git status', () => {
-    expect(run(hookInput('git status')).status).toBe(0);
+  it('exits 0 for git status, without a decision: the normal permission rules apply', () => {
+    const result = run(hookInput('git status'));
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe('');
+  });
+
+  it('asks the user when the target of a write is unknown', () => {
+    const result = run(hookInput('echo x > "$TURN_54_UNSET"'));
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual({
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'ask',
+        permissionDecisionReason: expect.stringContaining('$TURN_54_UNSET') as string,
+      },
+    });
+  });
+
+  // Seen on 28.12.2026: in auto mode the command ran without a prompt although the hook answered "ask".
+  it.each(['auto', 'bypassPermissions'])('blocks instead of asking in %s mode', (mode) => {
+    const result = run(hookInput('echo x > "$TURN_54_UNSET"', mode));
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('$TURN_54_UNSET');
+    expect(result.stdout).toBe('');
   });
 
   it('exits 2 when the input is not valid hook JSON (fail closed)', () => {
     expect(run('not json').status).toBe(2);
+  });
+
+  it('exits 2 when the guard itself fails (fail closed)', () => {
+    // The entry imports the guard by a relative path, so a copy of it runs next to a guard that throws.
+    const dir = mkdtempSync(join(tmpdir(), 'guard-entry-'));
+    try {
+      mkdirSync(join(dir, '.claude/hooks'), { recursive: true });
+      mkdirSync(join(dir, 'tools/claude-hooks/src'), { recursive: true });
+      writeFileSync(join(dir, 'package.json'), '{ "type": "module" }');
+      copyFileSync(entry, join(dir, '.claude/hooks/guard-bash.js'));
+      writeFileSync(
+        join(dir, 'tools/claude-hooks/src/guard.ts'),
+        "export function checkBashCommand() { throw new Error('boom'); }",
+      );
+      const result = spawnSync(process.execPath, [join(dir, '.claude/hooks/guard-bash.js')], {
+        input: hookInput('git status'),
+        encoding: 'utf8',
+      });
+      expect(result.status).toBe(2);
+      expect(result.stderr).toContain('boom');
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
   });
 });
