@@ -71,8 +71,9 @@ Hard rules:
 - Significant technical decisions get an ADR in `docs/adr/` (use the `/adr` skill).
 - Prefer plain functions and small types over classes in the domain.
 - No `any`. `strict: true` in every tsconfig.
-- Run repo tools through `pnpm` scripts, never `npx`; `pnpm exec` asks first (ask rules in `.claude/settings.json`).
-  Not covered by the ask rules: `pnpm exec` with `-C`, `--dir` or `--recursive`. Don't use those forms either.
+- Run repo tools through `pnpm` scripts, never `npx` or `pnpx`. Those two, `pnpm exec` and `pnpm dlx` (with any options)
+  and a bare `pnpm <tool>` such as `pnpm prettier` ask first: ask rules in `.claude/settings.json`, checked by
+  `guard.test.ts`. A new dependency that installs a command needs its own ask rules; the same test fails without them.
 - One plain command per Bash call: no `cd`, loops or `bash -c` when separate calls will do. Every part of a compound
   command must be allowed, or the whole line waits for approval.
 - If a script stops because `node_modules` is out of date (`verifyDepsBeforeRun: error` in `pnpm-workspace.yaml`), run

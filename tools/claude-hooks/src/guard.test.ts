@@ -1,10 +1,34 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
 import { checkBashCommand, PROTECTED_DIRS, PROTECTED_FILES } from './guard.ts';
+
+/** The commands that the dependencies of every workspace package install (the `bin` field of each). */
+function installedTools(): string[] {
+  const root = fileURLToPath(new URL('../../..', import.meta.url));
+  const readJson = (path: string) =>
+    JSON.parse(readFileSync(path, 'utf8')) as {
+      bin?: string | Record<string, string>;
+      dependencies?: Record<string, string>;
+      devDependencies?: Record<string, string>;
+    };
+  const packages = ['apps', 'packages', 'tools', 'tests']
+    .flatMap((parent) => readdirSync(join(root, parent)).map((name) => join(root, parent, name)))
+    .filter((dir) => existsSync(join(dir, 'package.json')));
+  const tools = [root, ...packages].flatMap((dir) => {
+    const { dependencies, devDependencies } = readJson(join(dir, 'package.json'));
+    return Object.keys({ ...dependencies, ...devDependencies }).flatMap((name) => {
+      const { bin } = readJson(join(dir, 'node_modules', name, 'package.json'));
+      if (bin === undefined) return [];
+      return typeof bin === 'string' ? [basename(name)] : Object.keys(bin);
+    });
+  });
+  return [...new Set(tools)].sort();
+}
 
 describe('.claude/settings.json — permission rules', () => {
   const settingsPath = fileURLToPath(new URL('../../../.claude/settings.json', import.meta.url));
@@ -25,20 +49,40 @@ describe('.claude/settings.json — permission rules', () => {
     expect(permissions.deny).toContain('Edit(/.git/**)');
   });
 
-  it('asks before pnpm exec: a pnpm script is the usual way (CLAUDE.md)', () => {
-    expect(permissions.ask).toContain('Bash(pnpm exec *)');
+  // A pnpm script is the usual way to run a tool (CLAUDE.md); every other way asks, wherever the options stand.
+  // `node` and `cowsay` on purpose: a tool from node_modules would also match its own ask rule below and hide a gap.
+  it.each([
+    'pnpm exec node x.js',
+    'pnpm --filter @turnday/domain exec node x.js',
+    'pnpm --filter=@turnday/domain exec node x.js',
+    'pnpm -F @turnday/domain exec node x.js',
+    'pnpm -r exec node x.js',
+    'pnpm --recursive exec node x.js',
+    'pnpm --dir packages/domain exec node x.js',
+    'pnpm --dir=packages/domain exec node x.js',
+    'pnpm -C packages/domain exec node x.js',
+    'pnpm -C packages/domain --silent exec node x.js',
+    'pnpm dlx cowsay',
+    'pnpm --dir packages/domain dlx cowsay',
+    'pnpm --dir=packages/domain dlx cowsay',
+    'pnpm -C packages/domain dlx cowsay',
+    'pnpx cowsay',
+    'npx cowsay',
+  ])('asks before a tool runs outside a pnpm script: %s', (command) => {
+    expect(permissions.ask.filter((rule) => matches(rule, command))).not.toEqual([]);
   });
 
-  it('asks before pnpm exec in one package (--filter)', () => {
-    expect(permissions.ask).toContain('Bash(pnpm --filter * exec *)');
-  });
-
-  it('asks before pnpm exec in one package, short form (-F)', () => {
-    expect(permissions.ask).toContain('Bash(pnpm -F * exec *)');
-  });
-
-  it('asks before pnpm exec in every package (-r)', () => {
-    expect(permissions.ask).toContain('Bash(pnpm -r exec *)');
+  it('asks before pnpm runs an installed tool by its bare name (`pnpm prettier` works like `pnpm exec prettier`)', () => {
+    const tools = installedTools();
+    expect(tools).toEqual(expect.arrayContaining(['prettier', 'vitest', 'playwright', 'tsc']));
+    const commands = tools.flatMap((tool) => [
+      `pnpm ${tool}`,
+      `pnpm ${tool} --write .`,
+      `pnpm --filter @turnday/domain ${tool}`,
+      `pnpm -C packages/domain ${tool} --write .`,
+    ]);
+    const silent = commands.filter((command) => !permissions.ask.some((r) => matches(r, command)));
+    expect(silent).toEqual([]);
   });
 
   it('has no allow rule for pnpm exec', () => {
@@ -75,10 +119,12 @@ describe('.claude/settings.json — permission rules', () => {
     },
   );
 
-  // As Claude Code matches them: `*` is any text, spaces included; the rest is literal.
+  // As Claude Code matches them: `*` is any text, spaces included; the rest is literal. A ` *` at the end that is the
+  // rule's only wildcard also matches the command without arguments.
   const matches = (rule: string, command: string): boolean => {
     const pattern = /^Bash\((.*)\)$/.exec(rule)?.[1];
     if (pattern === undefined) return false;
+    if (pattern.indexOf('*') === pattern.length - 1 && pattern === `${command} *`) return true;
     const literal = pattern.split('*').map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'));
     return new RegExp(`^${literal.join('.*')}$`).test(command);
   };
