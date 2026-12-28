@@ -862,6 +862,78 @@ describe('checkBashCommand — where a write lands', () => {
     expect(decide(command)).toBe('allow');
   });
 
+  // Languages the guard can't read: a script file outside the repo asks, whatever it does.
+  writeFileSync(join(outside, 'perl-script'), '#!/usr/bin/perl\nprint 1;\n');
+
+  it.each([
+    'perl BASE/outside/x.pl',
+    'perl -w -I lib BASE/outside/x.pl docs/x.md',
+    'perl -MFile::Slurp BASE/outside/x.pl', // the e in the module name isn't -e
+    'perl BASE/outside/x.pl -e 1', // -e is an argument of the script
+    'perl -- BASE/outside/x.pl',
+    'ruby BASE/outside/x.rb',
+    'ruby -r json BASE/outside/x.rb',
+    'awk -f BASE/outside/x.awk docs/x.md',
+    'awk -F , -v a=1 -f BASE/outside/x.awk docs/x.md',
+    'awk -fBASE/outside/x.awk docs/x.md',
+    'gawk --file=BASE/outside/x.awk docs/x.md',
+    'gawk --file BASE/outside/x.awk docs/x.md',
+    'awk -f docs/x.awk -f BASE/outside/x.awk docs/x.md',
+    'perl $UNKNOWN',
+    'cd BASE/outside && perl x.pl',
+    'BASE/outside/perl-script',
+  ])('asks about a script it cannot read: %j', (command) => {
+    expect(decide(command)).toBe('ask');
+  });
+
+  it.each([
+    'perl docs/x.pl BASE/outside/x', // in the repo: its code was reviewed
+    'ruby docs/x.rb',
+    'awk -f docs/x.awk BASE/outside/x',
+    'perl -ne print BASE/outside/x', // the file is data
+    'cd BASE/outside && perl -lne print x', // the word after -e is code, not a file
+    'ruby -ne print BASE/outside/x',
+    "awk '{ print $1 }' BASE/outside/x",
+    'awk -F , "{ print }" BASE/outside/x',
+    'perl --version',
+  ])('allows a perl, ruby or awk command: %j', (command) => {
+    expect(decide(command)).toBe('allow');
+  });
+
+  it.each([
+    'find .claude -name x -delete',
+    'find lefthook.yml -delete',
+    'find .git -name x -delete',
+    'find -L .github -name x -delete',
+    'find . -name x -delete', // the start path contains protected files
+    'find -name x -delete',
+    'find BASE -name x -delete',
+    'find docs .claude -name x -delete', // every start path counts
+    'find BASE/outside/to-repo/.claude -delete',
+  ])('blocks find -delete: %j', (command) => {
+    expect(decide(command)).toBe('block');
+  });
+
+  it.each([
+    'find docs -name x -delete',
+    'find docs/x.md -delete',
+    'find BASE/outside docs -name x -delete',
+    'cd docs && find . -name x -delete',
+    'find $UNKNOWN -name x -delete',
+    'find -L docs -name x -delete', // starts in docs, not in the current directory
+    'cd BASE/outside/missing; find . -name x -delete', // the cd fails, so it runs in the repo
+  ])('asks about find -delete, like rm: %j', (command) => {
+    expect(decide(command)).toBe('ask');
+  });
+
+  it.each([
+    'find BASE/outside -name x -delete',
+    'cd BASE/outside && find . -name x -delete',
+    'find .claude -name x -print',
+  ])('allows find outside the repo, or without -delete: %j', (command) => {
+    expect(decide(command)).toBe('allow');
+  });
+
   it('says what to use instead', () => {
     const result = checkBashCommand('echo x > docs/x.md', { projectDir: root });
     const reason = result.block ? result.reason : '';

@@ -658,6 +658,10 @@ function checkArgs(args: string[], depth: number, state: ScanState, stdin: strin
       const result = checkArgs(action, depth, state, []);
       if (result.block) return result;
     }
+    for (const start of rest.includes('-delete') ? findStarts(rest) : []) {
+      const result = checkWritePath(start, state, 'delete');
+      if (result.block) return result;
+    }
     return ALLOW;
   }
   if (command === 'eval') return checkScript(rest.join(' '), depth + 1, childState(state));
@@ -712,7 +716,9 @@ function checkAssignment(name: string, value: string): GuardResult {
 // knows the common writing commands, redirections and scripts. If content goes to a file that can't be known from the
 // command (`> $X`, files from xargs), the user is asked.
 //
-// Not detected: compiled programs, modules a script imports, perl, ruby and awk script files, sed's own `w file`,
+// A perl, ruby or awk script file outside the repo asks as well, because the guard doesn't read those languages.
+//
+// Not detected: compiled programs, modules a script imports, perl and ruby code on stdin, sed's own `w file`,
 // archives (tar x, unzip), sort -o, editors (ed, vim -c), code piped into an interpreter (`cat x | bash`), a symlink
 // made and used in the same command, and a `cd` that never takes effect (`false && cd /tmp; echo x > f`).
 //
@@ -854,27 +860,35 @@ function contains(dir: string, path: string): boolean {
   return dir === path || dir === '/' || path.startsWith(`${dir}/`);
 }
 
-/** What a command does to a path: writes content, removes or moves it, or only touches it (touch, mkdir, cp, …). */
-type Effect = 'content' | 'remove' | 'touch';
+/**
+ * What a command does to a path: writes content, removes or moves it, or only touches it (touch, mkdir, cp, …).
+ * `delete` is `find -delete`: like `remove`, but no ask rule covers it, so the guard asks.
+ */
+type Effect = 'content' | 'remove' | 'delete' | 'touch';
 
 function checkWritePath(raw: string, state: ScanState, effect: Effect): GuardResult {
   if (raw === '' || raw === '-') return ALLOW;
   const { path, unknown } = locate(raw, state);
   // As written and as the real path: a link in a protected folder is protected, wherever it points.
   const places = [trimSlash(posix.normalize(path)), realPath(path)];
+  const removes = effect === 'remove' || effect === 'delete';
   for (const place of places) {
     if (place.split('/').includes('.git')) return gitWriteBlocked(raw);
-    if (rootsOf(state).some((root) => isProtected(place, root, effect === 'remove'))) {
+    if (rootsOf(state).some((root) => isProtected(place, root, removes))) {
       return protectedWriteBlocked(raw);
     }
   }
   // cp, mv and rm have ask rules of their own (.claude/settings.json); touch and mkdir write no content.
-  if (effect !== 'content') return ALLOW;
+  if (effect === 'remove' || effect === 'touch') return ALLOW;
+  const inRepo = places.some((place) => rootsOf(state).some((root) => contains(root, place)));
+  if (effect === 'delete') {
+    if (unknown || inRepo) state.asks.push(`find -delete would delete files in ${raw}.`);
+    return ALLOW;
+  }
   if (unknown) {
     state.asks.push(`the command writes to ${raw}, and the guard can't tell which file that is.`);
     return ALLOW;
   }
-  const inRepo = places.some((place) => rootsOf(state).some((root) => contains(root, place)));
   return inRepo ? repoWriteBlocked(raw) : ALLOW;
 }
 
@@ -995,6 +1009,15 @@ function findActions(args: string[]): string[][] {
   return actions;
 }
 
+/** All paths `find` starts from: the words before its first test or action, or the current directory. */
+function findStarts(args: string[]): string[] {
+  const from = args.findIndex((arg) => !/^-[HLPEXdsx]+$/.test(arg));
+  const paths = args.slice(from);
+  const end = paths.findIndex((arg) => /^[-(!]/.test(arg));
+  const starts = end < 0 ? paths : paths.slice(0, end);
+  return starts.length > 0 ? starts : ['.'];
+}
+
 /**
  * Reads a cluster of short options like `-ni.bak`: true if it holds one of `flags` before an option in `withValue`,
  * whose value is the rest of the word (`-es/i/x/`, `-MList::Util`).
@@ -1087,6 +1110,16 @@ function checkInterpreter(
   if (interpreter === undefined) {
     if (oneLinerWrites(command, args)) {
       state.asks.push(`the ${command} code writes a file, and the guard can't tell which one.`);
+    }
+    for (const file of unreadScripts(command, args)) {
+      const { path, unknown } = locate(file, state);
+      const real = realPath(path);
+      const isReviewed = !unknown && rootsOf(state).some((root) => contains(root, real));
+      if (!isReviewed) {
+        state.asks.push(
+          `the guard can't read ${command} code, so it can't tell what ${file} does.`,
+        );
+      }
     }
     return ALLOW;
   }
@@ -1191,6 +1224,28 @@ function isCompiled(file: string): boolean {
   } finally {
     closeSync(descriptor);
   }
+}
+
+/** The script files that perl, ruby or awk runs: languages the guard doesn't read. None if the code is in the command. */
+function unreadScripts(command: string, args: string[]): string[] {
+  if (/^[gmn]?awk$/.test(command)) {
+    return args.flatMap((arg, i) => {
+      if (/^(?:-f|--file)$/.test(args[i - 1] ?? '')) return [arg];
+      const attached = /^(?:-f|--file=)(.+)$/s.exec(arg)?.[1];
+      return attached === undefined ? [] : [attached];
+    });
+  }
+  if (command !== 'perl' && command !== 'ruby') return [];
+  // Letters whose value is the rest of the word, so that `-MList::Util` and `-rjson` aren't read as `-e`.
+  const attachedValue = command === 'perl' ? 'iImMxDFV' : 'iIrCEFKTWx';
+  const nextValue = command === 'perl' ? /^-I$/ : /^-[IrCE]$/;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] ?? '';
+    if (clusterHas(arg, command === 'perl' ? 'eE' : 'e', attachedValue)) return [];
+    if (nextValue.test(arg)) i++;
+    else if (!arg.startsWith('-')) return [arg];
+  }
+  return [];
 }
 
 /** True if perl -e, ruby -e or awk code writes a file or starts a program. */
