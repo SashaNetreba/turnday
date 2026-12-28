@@ -190,6 +190,16 @@ describe('checkBashCommand — blocked', () => {
     'echo main | xargs git push origin',
     'pnpm --filter x exec git push',
     'git -C . push --dry-run',
+    'bash <<EOF\ngit push\nEOF',
+    "bash -s arg <<'EOF'\ngit push\nEOF",
+    'sh <<-EOF\n\tgit push\n\tEOF',
+    'bash <<< "git push"',
+    'find . -name x -exec git push \\;',
+    'echo $((1 + $(git push)))',
+    'echo $((1 + `git push`))',
+    '((git push); echo a)',
+    '[[ -n $(git push) ]]',
+    'diff <(git push) x',
     // hook bypass
     'git commit --no-verify -m x',
     'git commit -n -m x',
@@ -356,6 +366,50 @@ describe('checkBashCommand — Bash writes into .git/ and protected files are bl
     'mv .claude x',
     'rm -r tools',
     'rm -rf .',
+    // `>` is an operator wherever it stands unquoted: no space needed, and the target may be quoted
+    'echo x>lefthook.yml',
+    'echo x >"lefthook.yml"',
+    "echo x >'lefthook.yml'",
+    'echo x 1>"lefthook.yml"',
+    'echo x >| lefthook.yml',
+    'echo x >& lefthook.yml',
+    'echo x &>> lefthook.yml',
+    'echo x <> lefthook.yml',
+    'echo x > a > lefthook.yml',
+    'cat <<EOF>lefthook.yml\nx\nEOF',
+    // zsh (the shell on this machine): overwrite even with noclobber
+    'echo x >! lefthook.yml',
+    'echo x >!lefthook.yml',
+    'echo x >>! lefthook.yml',
+    'echo x >>| lefthook.yml',
+    // around comparisons and process substitutions
+    '[[ a ]]>lefthook.yml',
+    'echo [[ > lefthook.yml',
+    '[[ a > b ]] && echo x > lefthook.yml',
+    '(( a > b )) && echo x > lefthook.yml',
+    '((echo a); echo x > lefthook.yml)',
+    'tee >(cat) lefthook.yml',
+    'echo x > >(tee lefthook.yml)',
+    // in-place flags
+    "sed -i '' s/a/b/ lefthook.yml",
+    "sed -I '' s/a/b/ lefthook.yml",
+    'sed -I.bak s/a/b/ lefthook.yml',
+    'sed -Ei s/a/b/ lefthook.yml',
+    'sed -i -ne s/a/b/p lefthook.yml',
+    'perl -0777 -i -pe s/a/b/ lefthook.yml',
+    'perl -MList::Util -i.bak -pe s/a/b/ lefthook.yml',
+    // the command behind find -exec
+    'find .github -name x -exec sed -i s/a/b/ {} +',
+    'find -L .github -type f -exec tee {} \\;',
+    'find docs -name x -exec cp {} lefthook.yml \\;',
+    'find .github -type f -execdir tee {} \\;',
+    'find .github -type f -ok tee {} \\;',
+    'find -path /tmp/x -o -exec rm {} \\;', // no start path: the current directory, not /tmp/x
+    // a descriptor number isn't an argument: the destination is lefthook.yml, not 2
+    'cp x lefthook.yml 2>/dev/null',
+    'sed -i -es/a/b/ lefthook.yml',
+    // a script on the shell's stdin
+    'bash <<EOF\necho x > lefthook.yml\nEOF',
   ])('blocks %j', (command) => {
     expect(checkBashCommand(command, repo).block).toBe(true);
   });
@@ -391,6 +445,29 @@ describe('checkBashCommand — Bash writes into .git/ and protected files are bl
     'echo x >> .gitattributes',
     'pnpm test > /dev/null',
     'git log 2>&1 | head',
+    // not a redirection to the file
+    'echo "x > lefthook.yml"',
+    'echo x \\> lefthook.yml',
+    'echo x # > lefthook.yml',
+    'cat < lefthook.yml',
+    'cat <<< lefthook.yml',
+    'cat 2>&1 lefthook.yml',
+    'cat 2>/dev/null lefthook.yml',
+    'diff <(cat lefthook.yml) x',
+    'cat <<EOF\necho x > lefthook.yml\nEOF',
+    // `>` is a comparison here
+    '[[ a > lefthook.yml ]]',
+    'if [[ a && b > lefthook.yml ]]; then echo x; fi',
+    '[[ a =~ ^(x|y)$ || b > lefthook.yml ]]',
+    '(( a > lefthook.yml ))',
+    'echo $(( a > lefthook.yml ))',
+    // an `i` that isn't the in-place flag, and a sed script that isn't a file
+    'perl -MList::Util -ne print lefthook.yml',
+    'sed -n -es/i/x/p lefthook.yml',
+    "sed -i '' lefthook.yml /tmp/x",
+    'sed -i -ne lefthook.yml /tmp/x',
+    'cd .github && ls 2>&1', // a copied descriptor, not a file named 1
+    'find .github -name x -exec grep y {} +',
   ])('allows %j', (command) => {
     expect(checkBashCommand(command, repo)).toEqual({ block: false });
   });
@@ -446,6 +523,7 @@ describe('checkBashCommand — allowed', () => {
     "git commit -m \"$(cat <<'EOF'\nfix: explain why\n\nnever git reset --hard, it can't be undone\nEOF\n)\"",
     "git commit -m \"$(cat <<'EOF'\nfix: don't push yet\n\ngit push comes later\nEOF\n)\"",
     'cat <<EOF > notes.md\ngit push\nEOF',
+    'bash x.sh <<EOF\ngit push\nEOF', // the script file is the program; stdin is its data
     'LEFTHOOK_VERBOSE=1 git commit -m x',
   ])('allows %j', (command) => {
     expect(checkBashCommand(command)).toEqual({ block: false });

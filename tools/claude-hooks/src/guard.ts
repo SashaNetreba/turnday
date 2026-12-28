@@ -4,8 +4,8 @@
 // into .git/ or into the files that guard the workflow (those go through the Edit tool, which asks the user).
 //
 // Claude Code permission rules match the command text only, so `git -C . push` slips past `Bash(git push *)`.
-// This module parses the shell command instead: it splits it into simple commands (also inside $(…), `…`,
-// sh -c "…" and eval), strips prefixes (VAR=x, env, timeout, pnpm exec, …), and reads git's subcommand after its
+// This module parses the shell command instead: it splits it into simple commands (also inside $(…), `…`, <(…),
+// sh -c "…", bash <<EOF, find -exec and eval), strips prefixes (VAR=x, env, timeout, pnpm exec, …), and reads git's subcommand after its
 // global options. It parses, it doesn't execute: commands built at runtime are not seen.
 
 import { posix } from 'node:path';
@@ -93,16 +93,16 @@ function checkScript(source: string, depth: number, state: ScanState): GuardResu
     const detail = error instanceof Error ? error.message : String(error);
     return block(`the command could not be parsed (${detail}); blocked to be safe`);
   }
-  for (const { words, level } of commands) {
+  for (const { words, heredocs, level } of commands) {
     enterLevel(state, level);
     const vars = topFrame(state).vars;
     const expanded = words.map((word) => ({ ...word, text: expand(word.text, vars) }));
-    const { args, writes } = splitRedirections(expanded);
+    const { args, writes, hereStrings } = splitRedirections(expanded);
     for (const target of writes) {
       const result = checkWritePath(target, state, false);
       if (result.block) return result;
     }
-    const result = checkArgs(args, depth, state);
+    const result = checkArgs(args, depth, state, [...heredocs, ...hereStrings]);
     if (result.block) return result;
   }
   return ALLOW;
@@ -111,15 +111,24 @@ function checkScript(source: string, depth: number, state: ScanState): GuardResu
 // ---------------------------------------------------------------------------------------------------------------
 // Shell parsing: just enough of POSIX sh / bash to find the simple commands.
 
+/** `operator`: an unquoted redirection such as `>` or `2>&`; its target is the next word. */
 interface Word {
   text: string;
-  quoted: boolean;
+  operator: boolean;
 }
 
-/** One simple command and how many subshells deep it runs (`( … )`, `$( … )`, `` `…` ``). */
+/** One simple command, its heredoc bodies, and how many subshells deep it runs (`( … )`, `$( … )`, `` `…` ``). */
 interface Command {
   words: Word[];
+  heredocs: string[];
   level: number;
+}
+
+/** A heredoc whose body is still to come; `sink` is the command's `heredocs`. */
+interface PendingHeredoc {
+  delimiter: string;
+  stripTabs: boolean;
+  sink: string[];
 }
 
 interface Scanner {
@@ -142,25 +151,38 @@ function parseSubshell(s: Scanner, stop: ')' | '`'): void {
   s.level--;
 }
 
+// `>`, `>>`, `<>`, `<<<`, `&>`, …; a trailing `&` duplicates a descriptor, `|` and zsh's `!` overwrite in any case.
+const REDIRECTION = /&?(?:<<<|<>|<&|<|>>?[&|!]*)/y;
+
 /** Parses commands until `stop` (the end of a $(…) or `…`) or the end of the input. */
 function parseList(s: Scanner, stop: ')' | '`' | null): void {
   let words: Word[] = [];
+  let heredocs: string[] = [];
   let text = '';
   let quoted = false;
   let inWord = false;
   let parens = 0;
-  const heredocs: { delimiter: string; stripTabs: boolean }[] = [];
+  // Inside `[[ … ]]`, `<`, `>`, `&`, `|` and parentheses belong to the expression.
+  let inTest = false as boolean; // set in endWord, which TypeScript's narrowing doesn't see
+  const pending: PendingHeredoc[] = [];
 
   const endWord = () => {
-    if (inWord) words.push({ text, quoted });
+    if (inWord) {
+      const atStart = words.every((word) => RESERVED_WORDS.has(word.text));
+      if (!quoted && text === '[[' && atStart) inTest = true;
+      if (!quoted && text === ']]') inTest = false;
+      words.push({ text, operator: false });
+    }
     text = '';
     quoted = false;
     inWord = false;
   };
   const endCommand = () => {
     endWord();
-    if (words.length > 0) s.out.push({ words, level: s.level });
+    if (words.length > 0) s.out.push({ words, heredocs, level: s.level });
     words = [];
+    heredocs = [];
+    inTest = false;
   };
 
   while (s.pos < s.src.length) {
@@ -171,6 +193,32 @@ function parseList(s: Scanner, stop: ')' | '`' | null): void {
       endCommand();
       s.pos++;
       return;
+    }
+    if ((c === '<' || c === '>') && next === '(') {
+      s.pos += 2;
+      parseSubshell(s, ')'); // process substitution: the command gets a /dev/fd path
+      text += '/dev/fd/(…)';
+      inWord = true;
+      continue;
+    }
+    if (inTest && '<>&|()'.includes(c)) {
+      if (!quoted && text === ']]') {
+        endWord(); // `]]>file`, `]]&&`: the test ends here
+        continue;
+      }
+      text += c;
+      inWord = true;
+      s.pos++;
+      continue;
+    }
+    if (c === '(' && next === '(') {
+      const end = arithmeticEnd(s.src, s.pos);
+      if (end !== undefined) {
+        parseArithmetic(s, end);
+        text += '((…))';
+        inWord = true;
+        continue;
+      }
     }
     if (c === ')') {
       endCommand();
@@ -197,7 +245,7 @@ function parseList(s: Scanner, stop: ')' | '`' | null): void {
     if (c === '\n') {
       endCommand();
       s.pos++;
-      skipHeredocBodies(s, heredocs.splice(0));
+      readHeredocBodies(s, pending.splice(0));
       continue;
     }
     if (c === '#' && !inWord) {
@@ -230,8 +278,7 @@ function parseList(s: Scanner, stop: ')' | '`' | null): void {
       continue;
     }
     if (c === '$' && next === '(') {
-      s.pos += 2;
-      parseSubshell(s, ')');
+      parseDollarParen(s);
       text += '$(…)';
       inWord = true;
       continue;
@@ -249,17 +296,22 @@ function parseList(s: Scanner, stop: ')' | '`' | null): void {
       const stripTabs = s.src.charAt(s.pos) === '-';
       if (stripTabs) s.pos++;
       while (s.src.charAt(s.pos) === ' ' || s.src.charAt(s.pos) === '\t') s.pos++;
-      heredocs.push({ delimiter: readHeredocDelimiter(s), stripTabs });
+      pending.push({ delimiter: readHeredocDelimiter(s), stripTabs, sink: heredocs });
+      continue;
+    }
+    if (c === '<' || c === '>' || (c === '&' && next === '>')) {
+      if (!quoted && /^\d+$/.test(text)) {
+        text = ''; // the descriptor of `2>file`
+        inWord = false;
+      }
+      endWord();
+      REDIRECTION.lastIndex = s.pos;
+      const operator = REDIRECTION.exec(s.src)?.[0] ?? c;
+      words.push({ text: operator, operator: true });
+      s.pos += operator.length;
       continue;
     }
     if (c === '&' || c === '|' || c === ';') {
-      // `>&2`, `2>&1`, `&>file` are redirections, not separators.
-      if (c === '&' && (text.endsWith('>') || text.endsWith('<') || next === '>')) {
-        text += c;
-        inWord = true;
-        s.pos++;
-        continue;
-      }
       endCommand();
       s.pos++;
       continue;
@@ -271,6 +323,52 @@ function parseList(s: Scanner, stop: ')' | '`' | null): void {
 
   if (stop !== null) throw new Error(`unterminated ${stop === ')' ? '$(' : '`'}`);
   endCommand();
+}
+
+/** Parses `$( … )` or `$(( … ))` from the `$`. */
+function parseDollarParen(s: Scanner): void {
+  const end = arithmeticEnd(s.src, s.pos + 1);
+  s.pos += 1;
+  if (end !== undefined) {
+    parseArithmetic(s, end);
+    return;
+  }
+  s.pos += 1;
+  parseSubshell(s, ')');
+}
+
+/**
+ * Where the `(( … ))` that opens at `from` ends, or undefined if this isn't arithmetic. The shells decide the same way:
+ * it is arithmetic if both parentheses close together, else a subshell in a subshell, like `((a); b)`.
+ */
+function arithmeticEnd(src: string, from: number): number | undefined {
+  if (!src.startsWith('((', from)) return undefined;
+  let depth = 0;
+  for (let i = from; i < src.length; i++) {
+    const c = src.charAt(i);
+    if (c === '\\') i++;
+    else if (c === "'" || c === '"') {
+      const close = src.indexOf(c, i + 1);
+      if (close < 0) return undefined;
+      i = close;
+    } else if (c === '(') depth++;
+    else if (c === ')') {
+      depth--;
+      if (depth === 1) return src.charAt(i + 1) === ')' ? i + 2 : undefined;
+    }
+  }
+  return undefined;
+}
+
+/** Skips arithmetic up to `end`, but parses the command substitutions in it: those run. */
+function parseArithmetic(s: Scanner, end: number): void {
+  while (s.pos < end) {
+    if (s.src.startsWith('$(', s.pos)) parseDollarParen(s);
+    else if (s.src.charAt(s.pos) === '`') {
+      s.pos++;
+      parseSubshell(s, '`');
+    } else s.pos++;
+  }
 }
 
 function readDoubleQuoted(s: Scanner): string {
@@ -288,8 +386,7 @@ function readDoubleQuoted(s: Scanner): string {
       continue;
     }
     if (c === '$' && next === '(') {
-      s.pos += 2;
-      parseSubshell(s, ')');
+      parseDollarParen(s);
       text += '$(…)';
       continue;
     }
@@ -329,49 +426,53 @@ function readHeredocDelimiter(s: Scanner): string {
   return delimiter;
 }
 
-/** Heredoc bodies are data (a commit message, a file), not commands: skip them. */
-function skipHeredocBodies(
-  s: Scanner,
-  heredocs: { delimiter: string; stripTabs: boolean }[],
-): void {
-  for (const { delimiter, stripTabs } of heredocs) {
+/**
+ * Heredoc bodies are data (a commit message, a file), not commands: they go to the command they belong to, which
+ * only reads them as a script if it is a shell (`bash <<EOF`).
+ */
+function readHeredocBodies(s: Scanner, pending: PendingHeredoc[]): void {
+  for (const { delimiter, stripTabs, sink } of pending) {
+    const body: string[] = [];
     while (s.pos < s.src.length) {
       const newline = s.src.indexOf('\n', s.pos);
       const end = newline < 0 ? s.src.length : newline;
-      const line = s.src.slice(s.pos, end);
+      const raw = s.src.slice(s.pos, end);
+      const line = stripTabs ? raw.replace(/^\t+/, '') : raw;
       s.pos = newline < 0 ? s.src.length : newline + 1;
-      if ((stripTabs ? line.replace(/^\t+/, '') : line) === delimiter) break;
+      if (line === delimiter) break;
+      body.push(line);
     }
+    sink.push(body.join('\n'));
   }
 }
 
-const REDIRECTION = /^(?:\d+|&)?(<<<|>>|>\||<>|>|<)(&?)(.*)$/s;
-
 /**
- * Separates `>file`, `2>&1`, `> file`, … from the arguments, so they aren't mistaken for them, and returns the
- * files the redirections write to (`>`, `>>`, `>|`, `<>`, `&>`; not `<`, and not fd copies like `>&2`).
+ * Separates the redirections and their targets from the arguments. `writes` are the files they write to (`>`, `>>`,
+ * `>|`, `<>`, `&>`; not `<`, and not descriptor copies like `>&2`), `hereStrings` the text after `<<<`.
  */
-function splitRedirections(words: Word[]): { args: string[]; writes: string[] } {
+function splitRedirections(words: Word[]): {
+  args: string[];
+  writes: string[];
+  hereStrings: string[];
+} {
   const args: string[] = [];
   const writes: string[] = [];
+  const hereStrings: string[] = [];
   for (let i = 0; i < words.length; i++) {
     const word = words[i];
     if (word === undefined) continue;
-    const match = word.quoted ? null : REDIRECTION.exec(word.text);
-    if (!match) {
+    if (!word.operator) {
       args.push(word.text);
       continue;
     }
-    const [, operator = '', copy = '', inline = ''] = match;
-    let target = inline;
-    if (inline === '') {
-      target = words[i + 1]?.text ?? ''; // the target is the next word
-      i++;
-    }
-    const isFdCopy = copy === '&' && /^(?:\d+|-)$/.test(target);
-    if (operator !== '<' && operator !== '<<<' && !isFdCopy && target !== '') writes.push(target);
+    const next = words[i + 1];
+    if (next === undefined || next.operator) continue; // a syntax error in the shell
+    i++;
+    if (word.text === '<<<') hereStrings.push(next.text);
+    const isFdCopy = word.text.endsWith('&') && /^(?:\d+|-)$/.test(next.text);
+    if (word.text.includes('>') && !isFdCopy && next.text !== '') writes.push(next.text);
   }
-  return { args, writes };
+  return { args, writes, hereStrings };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -432,7 +533,8 @@ function skipOptions(args: string[], from: number, valueOptions: ReadonlySet<str
   return i;
 }
 
-function checkArgs(args: string[], depth: number, state: ScanState): GuardResult {
+/** `stdin`: the heredocs and here-strings the command reads. */
+function checkArgs(args: string[], depth: number, state: ScanState, stdin: string[]): GuardResult {
   // `D=.git` on its own sets a shell variable that later words may use (`touch $D/x`).
   const onlyAssignments = args.length > 0 && args.every((arg) => ASSIGNMENT.test(arg));
   let i = 0;
@@ -493,7 +595,21 @@ function checkArgs(args: string[], depth: number, state: ScanState): GuardResult
   if (SHELLS.has(command)) {
     const flag = rest.findIndex((arg) => /^-[a-z]*c[a-z]*$/.test(arg));
     const script = flag < 0 ? undefined : rest.slice(flag + 1).find((arg) => !arg.startsWith('-'));
-    return script === undefined ? ALLOW : checkScript(script, depth + 1, childState(state));
+    if (script !== undefined) return checkScript(script, depth + 1, childState(state));
+    // Without -c and without a script file, or with -s, the shell runs what it reads on stdin.
+    const readsStdin = rest.includes('-s') || rest.every((arg) => arg.startsWith('-'));
+    for (const source of readsStdin ? stdin : []) {
+      const result = checkScript(source, depth + 1, childState(state));
+      if (result.block) return result;
+    }
+    return ALLOW;
+  }
+  if (command === 'find') {
+    for (const action of findActions(rest)) {
+      const result = checkArgs(action, depth, state, []);
+      if (result.block) return result;
+    }
+    return ALLOW;
   }
   if (command === 'eval') return checkScript(rest.join(' '), depth + 1, childState(state));
   if (command === 'cd' || command === 'pushd' || command === 'popd') {
@@ -632,23 +748,61 @@ function targetDirectory(args: string[]): string | undefined {
   return long?.slice('--target-directory='.length);
 }
 
-/** The files `sed -i` edits; none without -i. Without -e/-f, the first positional is the script. */
+/**
+ * The commands that `find … -exec` (-execdir, -ok, -okdir) runs. `{}` becomes the start path: the files it stands for
+ * aren't known, but they are below it.
+ */
+function findActions(args: string[]): string[][] {
+  // Only these options come before the path; without a path, find starts in the current directory.
+  const first = args.find((arg) => !/^-[HLPEXdsx]+$/.test(arg)) ?? '';
+  const start = first === '' || /^[-(!]/.test(first) ? '.' : first;
+  const actions: string[][] = [];
+  for (let i = 0; i < args.length; i++) {
+    if (!/^-(?:exec|ok)(?:dir)?$/.test(args[i] ?? '')) continue;
+    const action: string[] = [];
+    for (i++; i < args.length && args[i] !== ';' && args[i] !== '+'; i++) {
+      action.push((args[i] ?? '').replaceAll('{}', start));
+    }
+    actions.push(action);
+  }
+  return actions;
+}
+
+/**
+ * Reads a cluster of short options like `-ni.bak`: true if it holds one of `flags` before an option in `withValue`,
+ * whose value is the rest of the word (`-es/i/x/`, `-MList::Util`).
+ */
+function clusterHas(arg: string, flags: string, withValue: string): boolean {
+  if (!/^-[^-]/.test(arg)) return false;
+  for (const letter of arg.slice(1)) {
+    if (flags.includes(letter)) return true;
+    if (withValue.includes(letter)) return false;
+  }
+  return false;
+}
+
+/**
+ * The files `sed -i` (macOS also: `-I`) edits; none without it. Without -e/-f, the first positional is the script.
+ * The empty word in the macOS form `sed -i '' …` is the backup suffix.
+ */
 function sedInPlaceFiles(args: string[]): string[] {
-  const inPlace = args.some(
-    (arg) => arg.startsWith('--in-place') || (/^-[^-]/.test(arg) && arg.includes('i')),
-  );
-  if (!inPlace) return [];
+  const isInPlace = (arg: string) => arg.startsWith('--in-place') || clusterHas(arg, 'iI', 'ef');
+  if (!args.some(isInPlace)) return [];
   const files: string[] = [];
   let hasScript = false;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i] ?? '';
-    if (arg === '-e' || arg === '-f' || arg === '--expression' || arg === '--file') {
+    if (/^-[^-iI]*[ef]$/.test(arg) || arg === '--expression' || arg === '--file') {
       hasScript = true;
       i++;
     } else if (arg.startsWith('--expression=') || arg.startsWith('--file=')) {
       hasScript = true;
+    } else if (isInPlace(arg) && args[i + 1] === '') {
+      i++;
     } else if (!arg.startsWith('-')) {
       files.push(arg);
+    } else if (clusterHas(arg, 'ef', 'iI')) {
+      hasScript = true; // `-es/a/b/`: the script is in the same word
     }
   }
   return hasScript ? files : files.slice(1);
@@ -656,8 +810,7 @@ function sedInPlaceFiles(args: string[]): string[] {
 
 /** The files `perl -i` edits; none without -i. A cluster ending in e/E takes the code as the next word. */
 function perlInPlaceFiles(args: string[]): string[] {
-  const inPlace = args.some((arg) => /^-[^-]/.test(arg) && arg.includes('i'));
-  if (!inPlace) return [];
+  if (!args.some((arg) => clusterHas(arg, 'i', 'eEmMIxDFV'))) return [];
   const files: string[] = [];
   for (let i = 0; i < args.length; i++) {
     const arg = args[i] ?? '';
