@@ -934,6 +934,67 @@ describe('checkBashCommand — where a write lands', () => {
     expect(decide(command)).toBe('allow');
   });
 
+  writeFileSync(join(outside, 'deletes.sh'), 'rm "$1"\n');
+
+  // The command behind find, for each form and every start path.
+  const forms = ['-exec', '-execdir', '-ok', '-okdir'];
+  const behindFind = [
+    ['docs .claude', 'rm', 'block'],
+    ['BASE/outside docs', 'sed -i s/a/b/', 'block'],
+    ['BASE/outside .claude', 'touch', 'block'],
+    ['docs', 'rm', 'ask'],
+    ['BASE/outside docs', 'rm', 'ask'],
+    ['BASE/outside', 'rm', 'allow'],
+    ['BASE/outside', 'sed -i s/a/b/', 'allow'],
+    ['docs', 'grep y', 'allow'],
+  ].flatMap(([starts = '', command = '', expected = '']) =>
+    forms.map((form) => [`find ${starts} -name x ${form} ${command} {} \\;`, expected]),
+  );
+  it.each(behindFind)('checks every start path: %j → %s', (command, expected) => {
+    expect(decide(command)).toBe(expected);
+  });
+
+  it.each([
+    // -execdir runs in the folder of the file it found
+    'cd BASE/outside; find BASE/repo/docs -type f -execdir tee x.md \\;',
+    'cd BASE/outside; find BASE/repo/docs/x.md -execdir tee y.md \\;',
+    'cd BASE/outside; find BASE/repo/lefthook.yml -execdir rm {} \\;',
+    'cd BASE/outside; find BASE/repo -execdir touch lefthook.yml \\;',
+    'cd docs; find ../lefthook.yml -execdir rm {} \\;',
+    'find BASE/outside -exec tee x.md \\;', // -exec stays where find was started
+    'ls | xargs rm .claude/x',
+  ])('blocks a command behind find or xargs: %j', (command) => {
+    expect(decide(command)).toBe('block');
+  });
+
+  it.each([
+    'find $UNKNOWN -name x -exec rm {} +',
+    'find $UNKNOWN -name x -execdir rm {} +',
+    'find $UNKNOWN -name x -execdir tee {} \\;',
+    'find $UNKNOWN -name x -execdir tee x.md \\;',
+    'cd BASE/outside; find BASE/repo/docs -execdir rm x.md \\;',
+    'find docs -name x -exec env rm {} +',
+    'find docs -name x -exec sh -c \'rm "$1"\' _ {} \\;',
+    'find docs -name x -exec BASE/outside/deletes.sh {} \\;',
+    'ls | xargs rm',
+    'ls | xargs -0 rm -f',
+    'ls | xargs -I{} rm docs/{}',
+    'ls | xargs -I{} sh -c "rm {}"',
+  ])('asks about rm or an unknown path behind find or xargs: %j', (command) => {
+    expect(decide(command)).toBe('ask');
+  });
+
+  it.each([
+    'cd BASE/outside && find . -name x -exec rm {} +',
+    'cd BASE/outside && find . -type f -execdir tee x.md \\;',
+    'find BASE/outside -type f -execdir tee x.md \\;', // not in the repo, where find was started
+    'find docs/x.md -execdir tee ../../outside/y.md \\;', // seen from docs, the folder of x.md
+    'ls | xargs ls',
+    'rm docs/x.md', // the ask rule in .claude/settings.json covers it
+  ])('allows a command behind find or xargs: %j', (command) => {
+    expect(decide(command)).toBe('allow');
+  });
+
   it('says what to use instead', () => {
     const result = checkBashCommand('echo x > docs/x.md', { projectDir: root });
     const reason = result.block ? result.reason : '';

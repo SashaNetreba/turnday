@@ -62,12 +62,14 @@ interface Frame {
 
 /**
  * `frames[n]` is subshell level n. Without a project dir, the cwd (or a placeholder) stands for the root. `asks` collects
- * the reasons to ask the user; the scan goes on after one, because a block later in the command wins.
+ * the reasons to ask the user; the scan goes on after one, because a block later in the command wins. `indirect`: the
+ * command runs behind find or xargs, where the ask rule for rm (.claude/settings.json) doesn't see it.
  */
 interface ScanState {
   root: string;
   frames: Frame[];
   asks: string[];
+  indirect: boolean;
 }
 
 export function checkBashCommand(command: string, context: GuardContext = {}): GuardResult {
@@ -78,7 +80,8 @@ export function checkBashCommand(command: string, context: GuardContext = {}): G
     const value = context.env?.[name];
     if (value !== undefined && value !== '') vars.set(name, value);
   }
-  const state: ScanState = { root, frames: [{ dir, known: true, vars }], asks: [] };
+  const frames = [{ dir, known: true, vars }];
+  const state: ScanState = { root, frames, asks: [], indirect: false };
   const result = checkScript(command, 0, state);
   const ask = state.asks[0];
   return result.block || ask === undefined ? result : { block: false, ask };
@@ -105,8 +108,8 @@ function enterLevel(state: ScanState, level: number): void {
 }
 
 /** A `bash -c` / eval script starts where its caller is, in a shell of its own. */
-function childState(state: ScanState): ScanState {
-  return { root: state.root, frames: [copyFrame(topFrame(state))], asks: state.asks };
+function childState(state: ScanState, indirect = state.indirect): ScanState {
+  return { root: state.root, frames: [copyFrame(topFrame(state))], asks: state.asks, indirect };
 }
 
 /** Substitutes `$NAME` / `${NAME}` assigned earlier in the same command line; others stay as written. */
@@ -638,7 +641,8 @@ function checkArgs(args: string[], depth: number, state: ScanState, stdin: strin
   }
   if (SHELLS.has(command)) {
     for (const source of shellCode(rest, state, stdin)) {
-      const result = checkScript(source, depth + 1, childState(state));
+      const child = childState(state, state.indirect || viaXargs);
+      const result = checkScript(source, depth + 1, child);
       if (result.block) return result;
     }
     return ALLOW;
@@ -654,9 +658,11 @@ function checkArgs(args: string[], depth: number, state: ScanState, stdin: strin
     return ALLOW;
   }
   if (command === 'find') {
-    for (const action of findActions(rest)) {
-      const result = checkArgs(action, depth, state, []);
-      if (result.block) return result;
+    for (const start of findStarts(rest)) {
+      for (const action of findActions(rest, start, state)) {
+        const result = checkArgs(action.args, depth, action.state, []);
+        if (result.block) return result;
+      }
     }
     for (const start of rest.includes('-delete') ? findStarts(rest) : []) {
       const result = checkWritePath(start, state, 'delete');
@@ -676,12 +682,13 @@ function checkArgs(args: string[], depth: number, state: ScanState, stdin: strin
     return ALLOW;
   }
   for (const { path, effect } of writtenPaths(command, rest)) {
-    const result = checkWritePath(path, state, effect);
+    const isHiddenRm = command === 'rm' && state.indirect;
+    const result = checkWritePath(path, state, isHiddenRm ? 'delete' : effect);
     if (result.block) return result;
   }
-  if (viaXargs && writesContent(command, rest)) {
+  if (viaXargs && (command === 'rm' || writesContent(command, rest))) {
     state.asks.push(
-      `xargs passes files to ${command}, which writes to them, and the guard can't tell which files.`,
+      `xargs passes files to ${command}, which changes or deletes them, and the guard can't tell which files.`,
     );
   }
   const script = checkInterpreter(command, rest, state, stdin);
@@ -862,7 +869,7 @@ function contains(dir: string, path: string): boolean {
 
 /**
  * What a command does to a path: writes content, removes or moves it, or only touches it (touch, mkdir, cp, …).
- * `delete` is `find -delete`: like `remove`, but no ask rule covers it, so the guard asks.
+ * `delete` is `find -delete`, or rm behind find or xargs: like `remove`, but no ask rule covers it, so the guard asks.
  */
 type Effect = 'content' | 'remove' | 'delete' | 'touch';
 
@@ -882,7 +889,7 @@ function checkWritePath(raw: string, state: ScanState, effect: Effect): GuardRes
   if (effect === 'remove' || effect === 'touch') return ALLOW;
   const inRepo = places.some((place) => rootsOf(state).some((root) => contains(root, place)));
   if (effect === 'delete') {
-    if (unknown || inRepo) state.asks.push(`find -delete would delete files in ${raw}.`);
+    if (unknown || inRepo) state.asks.push(`find or xargs would delete files in ${raw}.`);
     return ALLOW;
   }
   if (unknown) {
@@ -990,26 +997,41 @@ function targetDirectory(args: string[]): string | undefined {
 }
 
 /**
- * The commands that `find … -exec` (-execdir, -ok, -okdir) runs. `{}` becomes the start path: the files it stands for
- * aren't known, but they are below it.
+ * The commands that `find … -exec` (-execdir, -ok, -okdir) runs for one start path. `{}` becomes that path: the files
+ * it stands for aren't known, but they are below it. -execdir and -okdir run in the folder of the file, so the path is
+ * made absolute, and the start path stands for that folder.
  */
-function findActions(args: string[]): string[][] {
-  // Only these options come before the path; without a path, find starts in the current directory.
-  const first = args.find((arg) => !/^-[HLPEXdsx]+$/.test(arg)) ?? '';
-  const start = first === '' || /^[-(!]/.test(first) ? '.' : first;
-  const actions: string[][] = [];
+function findActions(
+  args: string[],
+  start: string,
+  state: ScanState,
+): { args: string[]; state: ScanState }[] {
+  const { path, unknown } = locate(start, state);
+  const actions: { args: string[]; state: ScanState }[] = [];
   for (let i = 0; i < args.length; i++) {
-    if (!/^-(?:exec|ok)(?:dir)?$/.test(args[i] ?? '')) continue;
+    const form = /^-(?:exec|ok)(dir)?$/.exec(args[i] ?? '');
+    if (!form) continue;
+    const child = childState(state, true);
+    const isInFolder = form[1] !== undefined;
+    if (isInFolder) {
+      const frame = topFrame(child);
+      frame.known = !unknown;
+      if (!unknown) frame.dir = isDirectory(path) ? trimSlash(path) : posix.dirname(path);
+    }
+    const found = isInFolder && !unknown ? path : start;
     const action: string[] = [];
     for (i++; i < args.length && args[i] !== ';' && args[i] !== '+'; i++) {
-      action.push((args[i] ?? '').replaceAll('{}', start));
+      action.push((args[i] ?? '').replaceAll('{}', found));
     }
-    actions.push(action);
+    actions.push({ args: action, state: child });
   }
   return actions;
 }
 
-/** All paths `find` starts from: the words before its first test or action, or the current directory. */
+/**
+ * All paths `find` starts from: the words before its first test or action, or the current directory. Only the options
+ * skipped here come before the paths.
+ */
 function findStarts(args: string[]): string[] {
   const from = args.findIndex((arg) => !/^-[HLPEXdsx]+$/.test(arg));
   const paths = args.slice(from);
