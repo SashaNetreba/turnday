@@ -6,6 +6,12 @@ export {
   type OfficeAction,
   type Role,
 } from './access/is-allowed.js';
+export {
+  inviteExpiresAt,
+  isUsable,
+  resetLinkExpiresAt,
+  type SingleUseLink,
+} from './access/single-use-link.js';
 export type { Availability } from './staff/availability.js';
 export type { Booking, BookingStatus } from './tasks/booking.js';
 export type { CleaningTask } from './tasks/cleaning-task.js';

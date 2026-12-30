@@ -7,12 +7,12 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 
 ## Summary
 
-- Rules: 35 of 55 covered
+- Rules: 36 of 55 covered
 - Invariants: 26 of 28 covered
 
 ## NOT COVERED
 
-- Rules: R8, R13, R14, R15, R18, R20, R20a, R22a, R23a, R23b, R23c, R25, R25a, R27, R27a, R27b, R27c, R27d, R28, R28a
+- Rules: R8, R13, R14, R15, R18, R20, R20a, R23a, R23b, R23c, R25, R25a, R27, R27a, R27b, R27c, R27d, R28, R28a
 - Invariants: 6, 10
 
 ## Rules
@@ -54,9 +54,9 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 | R20 Own hours only | 0 | **NOT COVERED** |
 | R20a Past weeks | 0 | **NOT COVERED** |
 | R21 Settings | 3 | covered |
-| R22 Invites | 3 | covered |
-| R22a Single use, 7 days | 0 | **NOT COVERED** |
-| R22b Password reset | 3 | covered |
+| R22 Invites | 4 | covered |
+| R22a Single use, 7 days | 4 | covered |
+| R22b Password reset | 7 | covered |
 | R23 Role change | 3 | covered |
 | R23a Immediate effect | 0 | **NOT COVERED** |
 | R23b Last admin | 0 | **NOT COVERED** |
@@ -459,12 +459,24 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 - packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R22: admin sends or cancels an invite → allowed
 - packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R22: housekeeper H1 sends or cancels an invite → denied
 - packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R22: manager sends or cancels an invite → allowed
+- packages/domain/test/rules/R22a-R22b.single-use-link.test.ts › R22 / R22a — invite › R22: a cancelled invite is refused, although its 7 days have not passed
+
+### R22a Single use, 7 days
+
+- packages/domain/test/rules/R22a-R22b.single-use-link.test.ts › R22 / R22a — invite › R22a: a used invite is refused, although its 7 days have not passed
+- packages/domain/test/rules/R22a-R22b.single-use-link.test.ts › R22 / R22a — invite › R22a: an invite is refused at exactly 7 days
+- packages/domain/test/rules/R22a-R22b.single-use-link.test.ts › R22 / R22a — invite › R22a: an invite works 1 second before 7 days have passed
+- packages/domain/test/rules/R22a-R22b.single-use-link.test.ts › R22a / R22b — UK clock change on 28 March 2027 › R22a: an invite made just before the UK clock change works for exactly 168 hours
 
 ### R22b Password reset
 
 - packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R22b: admin creates a password reset link → allowed
 - packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R22b: housekeeper H1 creates a password reset link → denied
 - packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R22b: manager creates a password reset link → allowed
+- packages/domain/test/rules/R22a-R22b.single-use-link.test.ts › R22a / R22b — UK clock change on 28 March 2027 › R22b: a reset link made just before the UK clock change works for exactly 24 hours
+- packages/domain/test/rules/R22a-R22b.single-use-link.test.ts › R22b — password reset link › R22b: a reset link is refused at exactly 24 hours
+- packages/domain/test/rules/R22a-R22b.single-use-link.test.ts › R22b — password reset link › R22b: a reset link works 1 second before 24 hours have passed
+- packages/domain/test/rules/R22a-R22b.single-use-link.test.ts › R22b — password reset link › R22b: a used reset link is refused, although its 24 hours have not passed
 
 ### R23 Role change
 
@@ -651,6 +663,7 @@ None.
 
 ## Tests without a rule or invariant
 
+- packages/domain/test/rules/R22a-R22b.single-use-link.test.ts › R22a / R22b — UK clock change on 28 March 2027 › the time zone is Europe/London: GMT at 00:59 UTC and BST at 01:00 UTC on 28 March 2027
 - packages/domain/test/unit/max-flow.test.ts › feasible flow with lower bounds › a lower bound above what the next edge can carry is infeasible
 - packages/domain/test/unit/max-flow.test.ts › feasible flow with lower bounds › a lower bound the network can carry is feasible
 - packages/domain/test/unit/max-flow.test.ts › feasible flow with lower bounds › an exact total [R, R] is met only when the network carries exactly R
