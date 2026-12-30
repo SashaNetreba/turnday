@@ -114,6 +114,7 @@ Domain folders depend one way: `time ← tasks, staff ← plan ← assign` (a st
   - [0006 — Walking skeleton: CSV upload API without a database](docs/adr/0006-walking-skeleton-csv-upload-api.md)
   - [0007 — BookRef identifies a booking across imports](docs/adr/0007-bookref-identifies-a-booking.md)
   - [0008 — Plain CSS with design tokens, and self-hosted Inter](docs/adr/0008-plain-css-tokens-and-self-hosted-inter.md)
+  - [0009 — Allure 3 HTML report, published without analytics](docs/adr/0009-allure-3-report-without-analytics.md)
 
 ## How this was built
 

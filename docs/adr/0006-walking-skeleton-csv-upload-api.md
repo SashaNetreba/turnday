@@ -3,6 +3,7 @@
 Date: 2026-12-01
 Status: Accepted. Since TURN-9 an unknown RoomID is an import warning, not a 400 (domain-model §8), and the importer also
 reads RoomType, only to check it. Since TURN-16 the request also needs the export's two dates (`exportFrom`, `exportTo`; R17).
+The Allure HTML report deferred here is decided in [ADR 0009](0009-allure-3-report-without-analytics.md) (TURN-13).
 The rest still holds.
 
 ## Context
