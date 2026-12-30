@@ -1,4 +1,11 @@
 // Public entry point of the domain package. Business rules live in docs/domain-model.md.
+export {
+  isAllowed,
+  type AccessRequest,
+  type Actor,
+  type OfficeAction,
+  type Role,
+} from './access/is-allowed.js';
 export type { Availability } from './staff/availability.js';
 export type { Booking, BookingStatus } from './tasks/booking.js';
 export type { CleaningTask } from './tasks/cleaning-task.js';

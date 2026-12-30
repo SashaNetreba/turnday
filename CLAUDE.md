@@ -15,6 +15,7 @@ apps/web          React + Vite manager page (upload CSV, pick a week, week grid)
 apps/api          NestJS REST API — thin: validates input, calls the domain, maps errors; seed in src/seed.ts until TURN-10
 packages/domain   pure TypeScript business logic — NO framework, NO I/O, NO Date.now()
   src/{time,tasks,staff,plan,assign}/   pipeline steps; src/index.ts is the only public entry point
+  src/access/                           who may do what (R19–R26a), beside the pipeline; not enforced by the API yet
   test/{rules,unit,support}/            rule tests, helper unit tests, fixtures
 packages/rezlynx-csv  RezLynx Guest List CSV → bookings + import warnings (reads only BookRef, Arrival, Departure, RoomID, and
                       RoomType for a check; RoomType is never stored)
@@ -25,7 +26,8 @@ tests/e2e         Playwright E2E (@turnday/e2e), Chromium only
 Hard rules:
 - `packages/domain` must not import from `apps/*`, Prisma, NestJS, React or Node built-ins (`fs`, `http`). This is enforced by dependency-cruiser in CI — never weaken that config to make a build pass.
 - Domain folders depend one way: `time ← tasks, staff ← plan ← assign` (a step may import any lower step; `tasks` and
-  `staff` never import each other). Enforced by dependency-cruiser (`pnpm arch`, rules `domain-*`, ADR 0005).
+  `staff` never import each other). `access` imports none of them, and none imports it. Enforced by dependency-cruiser
+  (`pnpm arch`, rules `domain-*`, ADR 0005).
 - The domain talks to the outside world only through **ports** (interfaces) defined in `packages/domain`. Adapters implement them.
 - Time is passed in, never read from the system inside the domain. A `Clock` port is planned; it comes with the
   API/adapters. Store UTC, display Europe/London.

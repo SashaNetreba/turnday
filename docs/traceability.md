@@ -7,12 +7,12 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 
 ## Summary
 
-- Rules: 26 of 55 covered
+- Rules: 35 of 55 covered
 - Invariants: 26 of 28 covered
 
 ## NOT COVERED
 
-- Rules: R8, R13, R14, R15, R18, R19, R19a, R20, R20a, R21, R22, R22a, R22b, R23, R23a, R23b, R23c, R24, R25, R25a, R26, R26a, R27, R27a, R27b, R27c, R27d, R28, R28a
+- Rules: R8, R13, R14, R15, R18, R20, R20a, R22a, R23a, R23b, R23c, R25, R25a, R27, R27a, R27b, R27c, R27d, R28, R28a
 - Invariants: 6, 10
 
 ## Rules
@@ -49,23 +49,23 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 | R16 Re-import by booking ref | 28 | covered |
 | R17 Export range | 21 | covered |
 | R18 Signed in and permitted | 0 | **NOT COVERED** |
-| R19 Own schedule | 0 | **NOT COVERED** |
-| R19a Colleagues' schedules | 0 | **NOT COVERED** |
+| R19 Own schedule | 3 | covered |
+| R19a Colleagues' schedules | 7 | covered |
 | R20 Own hours only | 0 | **NOT COVERED** |
 | R20a Past weeks | 0 | **NOT COVERED** |
-| R21 Settings | 0 | **NOT COVERED** |
-| R22 Invites | 0 | **NOT COVERED** |
+| R21 Settings | 3 | covered |
+| R22 Invites | 3 | covered |
 | R22a Single use, 7 days | 0 | **NOT COVERED** |
-| R22b Password reset | 0 | **NOT COVERED** |
-| R23 Role change | 0 | **NOT COVERED** |
+| R22b Password reset | 3 | covered |
+| R23 Role change | 3 | covered |
 | R23a Immediate effect | 0 | **NOT COVERED** |
 | R23b Last admin | 0 | **NOT COVERED** |
 | R23c Open time entry | 0 | **NOT COVERED** |
-| R24 Access log | 0 | **NOT COVERED** |
+| R24 Access log | 3 | covered |
 | R25 Time correction | 0 | **NOT COVERED** |
 | R25a Visible correction | 0 | **NOT COVERED** |
-| R26 Planning | 0 | **NOT COVERED** |
-| R26a Reference data | 0 | **NOT COVERED** |
+| R26 Planning | 15 | covered |
+| R26a Reference data | 3 | covered |
 | R27 Draft and published | 0 | **NOT COVERED** |
 | R27a Past days are frozen | 0 | **NOT COVERED** |
 | R27b Started task stays | 0 | **NOT COVERED** |
@@ -431,6 +431,76 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 - packages/domain/test/rules/R17.export-range.test.ts › R17 — which bookings an export lists › R17: a booking that departs on "from"
 - packages/domain/test/rules/R17.export-range.test.ts › R17 — which bookings an export lists › R17: a booking that departs the day after "from"
 - packages/domain/test/rules/R17.export-range.test.ts › R17 — which bookings an export lists › R17: a booking that is in house for the whole range
+
+### R19 Own schedule
+
+- packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19 / R19a — who sees a published schedule › R19: admin sees H1's published schedule → allowed
+- packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19 / R19a — who sees a published schedule › R19: housekeeper H1, toggle off, sees her own published schedule → allowed
+- packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19 / R19a — who sees a published schedule › R19: manager sees H1's published schedule → allowed
+
+### R19a Colleagues' schedules
+
+- packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19 / R19a — who sees a published schedule › R19a: admin sees H2's published schedule → allowed
+- packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19 / R19a — who sees a published schedule › R19a: housekeeper H1, toggle off, sees H2's published schedule → denied
+- packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19 / R19a — who sees a published schedule › R19a: housekeeper H1, toggle on, sees H2's published schedule → allowed
+- packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19 / R19a — who sees a published schedule › R19a: manager sees H2's published schedule → allowed
+- packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R19a: admin sets the colleague toggle → allowed
+- packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R19a: housekeeper H1 sets the colleague toggle → denied
+- packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R19a: manager sets the colleague toggle → allowed
+
+### R21 Settings
+
+- packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R21: admin reads or changes settings → allowed
+- packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R21: housekeeper H1 reads or changes settings → denied
+- packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R21: manager reads or changes settings → allowed
+
+### R22 Invites
+
+- packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R22: admin sends or cancels an invite → allowed
+- packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R22: housekeeper H1 sends or cancels an invite → denied
+- packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R22: manager sends or cancels an invite → allowed
+
+### R22b Password reset
+
+- packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R22b: admin creates a password reset link → allowed
+- packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R22b: housekeeper H1 creates a password reset link → denied
+- packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R22b: manager creates a password reset link → allowed
+
+### R23 Role change
+
+- packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R23: admin lists users, changes a role, or activates or deactivates a user → allowed
+- packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R23: housekeeper H1 lists users, changes a role, or activates or deactivates a user → denied
+- packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R23: manager lists users, changes a role, or activates or deactivates a user → allowed
+
+### R24 Access log
+
+- packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R24: admin reads the access log → allowed
+- packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R24: housekeeper H1 reads the access log → denied
+- packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R24: manager reads the access log → allowed
+
+### R26 Planning
+
+- packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R26: admin enters availability → allowed
+- packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R26: admin imports bookings or generates a schedule → allowed
+- packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R26: admin moves a housekeeper by hand or resolves a move conflict → allowed
+- packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R26: admin sees or edits a draft, or publishes it → allowed
+- packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R26: admin sets a time override → allowed
+- packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R26: housekeeper H1 enters availability → denied
+- packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R26: housekeeper H1 imports bookings or generates a schedule → denied
+- packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R26: housekeeper H1 moves a housekeeper by hand or resolves a move conflict → denied
+- packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R26: housekeeper H1 sees or edits a draft, or publishes it → denied
+- packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R26: housekeeper H1 sets a time override → denied
+- packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R26: manager enters availability → allowed
+- packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R26: manager imports bookings or generates a schedule → allowed
+- packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R26: manager moves a housekeeper by hand or resolves a move conflict → allowed
+- packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R26: manager sees or edits a draft, or publishes it → allowed
+- packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R26: manager sets a time override → allowed
+
+### R26a Reference data
+
+- packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R26a: admin edits housekeepers or cottages → allowed
+- packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R26a: housekeeper H1 edits housekeepers or cottages → denied
+- packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R26a: manager edits housekeepers or cottages → allowed
 
 ### R29 No cottage yet
 
