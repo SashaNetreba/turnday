@@ -7,12 +7,12 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 
 ## Summary
 
-- Rules: 36 of 55 covered
+- Rules: 37 of 55 covered
 - Invariants: 26 of 28 covered
 
 ## NOT COVERED
 
-- Rules: R8, R13, R14, R15, R18, R20, R20a, R23a, R23b, R23c, R25, R25a, R27, R27a, R27b, R27c, R27d, R28, R28a
+- Rules: R8, R13, R14, R15, R18, R20, R20a, R23a, R23c, R25, R25a, R27, R27a, R27b, R27c, R27d, R28, R28a
 - Invariants: 6, 10
 
 ## Rules
@@ -59,7 +59,7 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 | R22b Password reset | 7 | covered |
 | R23 Role change | 3 | covered |
 | R23a Immediate effect | 0 | **NOT COVERED** |
-| R23b Last admin | 0 | **NOT COVERED** |
+| R23b Last admin | 10 | covered |
 | R23c Open time entry | 0 | **NOT COVERED** |
 | R24 Access log | 3 | covered |
 | R25 Time correction | 0 | **NOT COVERED** |
@@ -483,6 +483,19 @@ see [test strategy](test-strategy.md#traceability-is-not-adequacy).
 - packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R23: admin lists users, changes a role, or activates or deactivates a user → allowed
 - packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R23: housekeeper H1 lists users, changes a role, or activates or deactivates a user → denied
 - packages/domain/test/rules/R19-R26a.access-policy.test.ts › R19a–R26a — office actions › R23: manager lists users, changes a role, or activates or deactivates a user → allowed
+
+### R23b Last admin
+
+- packages/domain/test/rules/R23b.last-admin.test.ts › R23b — last active admin › R23b: a change whose id is not in the list returns false and does not throw
+- packages/domain/test/rules/R23b.last-admin.test.ts › R23b — last active admin › R23b: an inactive second admin does not count
+- packages/domain/test/rules/R23b.last-admin.test.ts › R23b — last active admin › R23b: changing a manager or a housekeeper never removes the last admin
+- packages/domain/test/rules/R23b.last-admin.test.ts › R23b — last active admin › R23b: deactivating the only active admin removes the last admin
+- packages/domain/test/rules/R23b.last-admin.test.ts › R23b — last active admin › R23b: demoting an inactive admin is fine while another is active
+- packages/domain/test/rules/R23b.last-admin.test.ts › R23b — last active admin › R23b: demoting and deactivating the only active admin in one change removes the last admin
+- packages/domain/test/rules/R23b.last-admin.test.ts › R23b — last active admin › R23b: demoting the only active admin removes the last admin
+- packages/domain/test/rules/R23b.last-admin.test.ts › R23b — last active admin › R23b: with no active admin at all, no change is reported as removing the last one
+- packages/domain/test/rules/R23b.last-admin.test.ts › R23b — last active admin › R23b: with two active admins, either one can be demoted or deactivated
+- packages/domain/test/rules/R23b.last-admin.test.ts › R23b — properties › R23b: starting with an active admin, any series of changes that skips the refused ones leaves an active admin
 
 ### R24 Access log
 

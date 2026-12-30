@@ -6,6 +6,7 @@ export {
   type OfficeAction,
   type Role,
 } from './access/is-allowed.js';
+export { removesLastAdmin, type Account, type AccountChange } from './access/last-admin.js';
 export {
   inviteExpiresAt,
   isUsable,
