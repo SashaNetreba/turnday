@@ -34,7 +34,9 @@ Hard rules:
 - `apps/web` imports only types from `@turnday/domain` (`pnpm arch`, rule `web-types-only-from-domain`). A value the page needs,
   such as the shift limit (R9a), comes in the API's answer.
 - Every business rule in `docs/domain-model.md` has an ID (R1, R5c…). Domain and importer tests reference that ID in their
-  name; API and E2E test titles carry no IDs (`docs/test-strategy.md`).
+  name. An API test title carries an ID only when the test proves that rule; E2E titles carry none (`docs/test-strategy.md`).
+  The seed's reserve id `R0` looks like a rule ID to the matrix (`H0`–`H4` don't): a title that names it starts with its rule
+  ID and a colon (`R18: reserve R0 …`), or doesn't name it.
 
 ## Design (web page)
 
@@ -53,7 +55,8 @@ Hard rules:
 - `pnpm test` — unit + property tests (Vitest + fast-check)
 - `pnpm arch` — architecture check (dependency-cruiser)
 - `pnpm verify` — lint + typecheck + arch + unit/property tests (run before every commit)
-- `pnpm test:matrix` — regenerates `docs/traceability.md`; commit it (CI and pre-push fail if it is stale)
+- `pnpm test:matrix` — runs the domain, importer and API tests and regenerates `docs/traceability.md`; commit it (CI and
+  pre-push fail if it is stale)
 - `pnpm build` — builds the packages (`tsc -b`) and the web page (Vite)
 - `pnpm dev` — API on :3000 and the Vite dev server (proxies `/api`) in parallel
 - `pnpm test:api` — API tests (Supertest on the Nest testing module, no Docker; Testcontainers comes with TURN-10)
