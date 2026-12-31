@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The one way gitleaks runs here: git hooks (lefthook.yml) and the CI job `gitleaks` use the same rules and flags.
+# The one way gitleaks runs here: git hooks (lefthook.yml), CI and `pnpm report` use the same rules and flags.
 #   scan.sh staged    staged changes (pre-commit)
 #   scan.sh history   every commit of the local branches and HEAD (pre-push, CI)
 #   scan.sh files     the files on disk (CI): git log -p leaves out edits made while resolving a merge conflict

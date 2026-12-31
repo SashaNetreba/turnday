@@ -1,0 +1,15 @@
+name: Install gitleaks
+description: Installs the gitleaks version pinned in tools/gitleaks/version.env, after checking its SHA-256. Needs a checkout.
+runs:
+  using: composite
+  steps:
+    # Version and checksum are pinned in version.env, which scan.sh reads too.
+    - shell: bash
+      run: |
+        . tools/gitleaks/version.env
+        archive="$RUNNER_TEMP/gitleaks.tar.gz"
+        curl -sSfL --retry 3 -o "$archive" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+        echo "$GITLEAKS_SHA256  $archive" | sha256sum --check --strict
+        mkdir "$RUNNER_TEMP/gitleaks"
+        tar -xzf "$archive" -C "$RUNNER_TEMP/gitleaks" gitleaks
+        echo "$RUNNER_TEMP/gitleaks" >> "$GITHUB_PATH"

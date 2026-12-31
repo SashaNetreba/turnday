@@ -199,55 +199,50 @@ describe.concurrent('buildReports leaves no report behind when it fails', () => 
   });
 });
 
-// TURN-13, temporary: the CI job `verify` has no gitleaks yet, so there this block is skipped. The branch's CI commit
-// installs the pinned gitleaks in that job and removes the skip. Until then the job `gitleaks` tests the scan itself
-// (tools/gitleaks/self-test.sh). On a developer's machine gitleaks is required, so here a missing one fails.
-const gitleaksMissing = spawnSync('gitleaks', ['version']).status !== 0;
-describe
-  .skipIf(process.env.CI !== undefined && gitleaksMissing)
-  .concurrent('pnpm report with the real gitleaks and a planted fake secret', () => {
-    // Built at run time: the whole token in this file would stop the commit.
-    const secret = ['ghp', '_k3Vq9TzR1mXw7LbN5cYd', '2HsJ8fGpA4uE6oQi'].join('');
-    const cli = fileURLToPath(new URL('./cli.ts', import.meta.url));
-    const run = ({ results, out }: { results: string; out: string }) =>
-      new Promise<{ status: number | null; output: string; built: boolean }>((resolve, reject) => {
-        const child = spawn(process.execPath, [cli, results, out]);
-        let output = '';
-        const add = (chunk: Buffer): void => {
-          output += chunk.toString('utf8');
-        };
-        child.stdout.on('data', add);
-        child.stderr.on('data', add);
-        child.on('error', reject);
-        child.on('close', (status) => {
-          resolve({ status, output, built: existsSync(out) });
-        });
-      });
-
-    it('control: builds the reports without a secret', async () => {
-      expect(await run(sample([text]))).toMatchObject({ status: 0, built: true });
-    });
-
-    it('fails on a secret in an error message, without printing it', async () => {
-      const result = await run(sample([], `token ${secret}`));
-      expect(result).toMatchObject({ status: 1, built: false });
-      expect(result.output).toContain('github-pat');
-      expect(result.output).not.toContain(secret);
-    });
-
-    it('fails on a secret inside a trace (zip)', async () => {
-      const file = join(work, 'trace.network');
-      const zip = join(work, 'trace.zip');
-      writeFileSync(file, `authorization: ${secret}`);
-      expect(spawnSync('zip', ['-q', '-j', zip, file]).status).toBe(0);
-      const trace = {
-        name: 'trace',
-        type: 'application/vnd.allure.playwright-trace',
-        source: 't-attachment.zip',
-        content: readFileSync(zip),
+// Never skipped: without gitleaks these tests fail. The CI job `verify` installs it.
+describe.concurrent('pnpm report with the real gitleaks and a planted fake secret', () => {
+  // Built at run time: the whole token in this file would stop the commit.
+  const secret = ['ghp', '_k3Vq9TzR1mXw7LbN5cYd', '2HsJ8fGpA4uE6oQi'].join('');
+  const cli = fileURLToPath(new URL('./cli.ts', import.meta.url));
+  const run = ({ results, out }: { results: string; out: string }) =>
+    new Promise<{ status: number | null; output: string; built: boolean }>((resolve, reject) => {
+      const child = spawn(process.execPath, [cli, results, out]);
+      let output = '';
+      const add = (chunk: Buffer): void => {
+        output += chunk.toString('utf8');
       };
-      const result = await run(sample([trace]));
-      expect(result).toMatchObject({ status: 1, built: false });
-      expect(result.output).toContain('github-pat');
+      child.stdout.on('data', add);
+      child.stderr.on('data', add);
+      child.on('error', reject);
+      child.on('close', (status) => {
+        resolve({ status, output, built: existsSync(out) });
+      });
     });
+
+  it('control: builds the reports without a secret', async () => {
+    expect(await run(sample([text]))).toMatchObject({ status: 0, built: true });
   });
+
+  it('fails on a secret in an error message, without printing it', async () => {
+    const result = await run(sample([], `token ${secret}`));
+    expect(result).toMatchObject({ status: 1, built: false });
+    expect(result.output).toContain('github-pat');
+    expect(result.output).not.toContain(secret);
+  });
+
+  it('fails on a secret inside a trace (zip)', async () => {
+    const file = join(work, 'trace.network');
+    const zip = join(work, 'trace.zip');
+    writeFileSync(file, `authorization: ${secret}`);
+    expect(spawnSync('zip', ['-q', '-j', zip, file]).status).toBe(0);
+    const trace = {
+      name: 'trace',
+      type: 'application/vnd.allure.playwright-trace',
+      source: 't-attachment.zip',
+      content: readFileSync(zip),
+    };
+    const result = await run(sample([trace]));
+    expect(result).toMatchObject({ status: 1, built: false });
+    expect(result.output).toContain('github-pat');
+  });
+});

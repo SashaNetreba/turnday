@@ -24,6 +24,8 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # The tests of `pnpm report` plant a secret and run the real gitleaks.
+      - uses: ./.github/actions/install-gitleaks
       - run: pnpm verify
       # Prints every test name: pnpm verify names only the files, and the log must show the time zone test ran on Linux.
       - run: pnpm --filter @turnday/domain test test/rules/R22a-R22b.single-use-link.test.ts --reporter=verbose
@@ -43,13 +45,21 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:api
-      # Raw Allure results; the HTML report comes with TURN-13 (ADR 0006).
+      # Test output (ADR 0009): raw Allure results for the job `report`, also when tests failed. Artifacts are public, so
+      # nothing is uploaded unless the scan passed (ci-uploads.test.ts).
+      - uses: ./.github/actions/install-gitleaks
+        if: ${{ !cancelled() }}
+      - name: Scan the test output
+        id: scan
+        if: ${{ !cancelled() }}
+        run: bash tools/gitleaks/scan.sh output allure-results
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: ${{ !cancelled() && steps.scan.outcome == 'success' }}
         with:
           name: allure-results-api
           path: allure-results/
           retention-days: 14
+      # End of test output.
 
   # Playwright E2E against the built API and web page (Chromium only).
   e2e:
@@ -71,24 +81,36 @@ jobs:
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
       - run: pnpm --filter @turnday/e2e e2e:install --with-deps
       - run: pnpm test:e2e
+      # Test output (ADR 0009), as in the job `api`. One scan step for all three folders: gitleaks can't read the zip inside
+      # Playwright's index.html, but the same errors are in the raw results. A finding in one folder stops every upload.
+      - uses: ./.github/actions/install-gitleaks
+        if: ${{ !cancelled() }}
+      - name: Scan the test output
+        id: scan
+        if: ${{ !cancelled() }}
+        run: |
+          bash tools/gitleaks/scan.sh output allure-results
+          bash tools/gitleaks/scan.sh output tests/e2e/playwright-report
+          bash tools/gitleaks/scan.sh output tests/e2e/test-results
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: ${{ !cancelled() && steps.scan.outcome == 'success' }}
         with:
           name: allure-results-e2e
           path: allure-results/
           retention-days: 14
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: ${{ !cancelled() && steps.scan.outcome == 'success' }}
         with:
           name: playwright-report
           path: tests/e2e/playwright-report/
           retention-days: 14
       - uses: actions/upload-artifact@v7
-        if: failure()
+        if: ${{ failure() && steps.scan.outcome == 'success' }}
         with:
           name: playwright-traces
           path: tests/e2e/test-results/
           retention-days: 14
+      # End of test output.
 
   # Secrets and real guest data (.gitleaks.toml), the same rules as in lefthook.yml. No pnpm install: only git and gitleaks.
   gitleaks:
@@ -98,16 +120,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # the whole history, not only the last commit
-      # Version and checksum are pinned in version.env, which scan.sh reads too.
-      - name: Install gitleaks
-        run: |
-          . tools/gitleaks/version.env
-          archive="$RUNNER_TEMP/gitleaks.tar.gz"
-          curl -sSfL --retry 3 -o "$archive" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
-          echo "$GITLEAKS_SHA256  $archive" | sha256sum --check --strict
-          mkdir "$RUNNER_TEMP/gitleaks"
-          tar -xzf "$archive" -C "$RUNNER_TEMP/gitleaks" gitleaks
-          echo "$RUNNER_TEMP/gitleaks" >> "$GITHUB_PATH"
+      - uses: ./.github/actions/install-gitleaks
       # Known-bad samples must be caught: a rule that stopped working fails here instead of passing everything below.
       - name: Self-test of the rules
         run: bash tools/gitleaks/self-test.sh
@@ -131,3 +144,31 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # Fail on high/critical advisories. Dependabot alerts may not cover pnpm 12 lockfiles.
       - run: pnpm audit --audit-level high
+
+  # Allure HTML report from the raw results of `api` and `e2e`, also when their tests failed (ADR 0009). `pnpm report` scans
+  # the results and the built pages; it fails if one of the two jobs uploaded no results.
+  report:
+    needs: [api, e2e]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/install-gitleaks
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: allure-results-*
+          path: allure-results
+          merge-multiple: true
+      - run: pnpm report
+      - uses: actions/upload-artifact@v7
+        with:
+          name: allure-report
+          path: allure-report/full/
+          retention-days: 14
