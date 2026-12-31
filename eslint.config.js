@@ -13,7 +13,8 @@ export default tseslint.config(
       '**/playwright-report/**',
       '**/test-results/**',
       '**/allure-results/**',
-      '**/allure-report/**',
+      // Only at the root: tools/allure-report is code.
+      'allure-report/**',
     ],
   },
   js.configs.recommended,

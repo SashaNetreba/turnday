@@ -64,11 +64,26 @@ How the E2E tests check the page's design (`tests/e2e`):
 
 ## Reports
 
-- API (allure-vitest) and E2E (allure-playwright) tests write raw Allure results to `allure-results/`. CI uploads them
-  as artifacts, together with Playwright's HTML report (and traces on failure), kept 14 days.
-- The Allure HTML report and publishing it on GitHub Pages come with TURN-13: the Allure 3 CLI was left out because
-  its dependencies had open advisories and packages under 7 days old (ADR 0006).
-- `eslint-plugin-react-hooks` was dropped for the same 7-day reason (9 transitive packages too new); it can come back
+- API (allure-vitest) and E2E (allure-playwright) tests write raw Allure results to `allure-results/`. Domain and importer tests
+  do so only with `pnpm test:allure` (`ALLURE_RESULTS=1`), so git hooks and mutant runs write none for them. CI uploads them
+  as artifacts, together with Playwright's HTML report (and traces on failure), kept 14 days. The CI job `report` builds the
+  Allure report from them, also when tests failed, and uploads the full one as `allure-report`.
+- CI uploads test output only after `scan.sh output` or `pnpm report` found nothing in it, because artifacts of a public repo
+  are public. `ci-uploads.test.ts` reads the workflows and fails if an upload doesn't wait for its scan.
+- `pnpm report` (`tools/allure-report`, ADR 0009) builds two self-contained pages from `allure-results/`:
+  `allure-report/full/` with all attachments, for debugging, and `allure-report/public/` with text attachments only, for
+  publishing. The CI job `pages` publishes the public one at <https://sashanetreba.github.io/turnday/> after each push to
+  `main`, also when tests failed.
+- `pnpm report` fails, and leaves no report behind, if
+  - the domain, importer, API or E2E tests have no results,
+  - a test has more than one result: `allure-results/` then holds several runs, and `pnpm report:local` clears it first,
+  - gitleaks finds a secret or guest data in the raw results or in the built pages,
+  - a page loads anything from another server (Allure's page has Google Analytics; the tool removes it),
+  - the public page holds a file that isn't text, by its name or its content: a trace, a screenshot, a video.
+- Its tests run the real Allure CLI on made-up results, so an Allure update that changes the page fails them. Three plant a fake
+  secret or a control and run the real gitleaks, also in the CI job `verify`; without gitleaks they fail.
+- **Not detected:** a secret visible only in a picture. The full report and the raw results can hold screenshots.
+- `eslint-plugin-react-hooks` was dropped because 9 of its transitive packages were under 7 days old; it can come back
   later under the 7-day rule.
 
 ## Principles we follow
@@ -152,4 +167,5 @@ TypeScript file directly with Node's built-in type stripping. `.nvmrc` stays on 
 | API | `pnpm test:api` | Supertest, no Docker |
 | E2E | `pnpm test:e2e` | once per machine first: `pnpm --filter @turnday/e2e e2e:install` |
 | E2E, interactive | `pnpm test:e2e:ui` | Playwright UI mode, same API + `vite preview` servers |
+| Allure report | `pnpm report:local` | deletes old results, runs domain, importer, API and E2E, builds both reports; `pnpm report` only builds them |
 | Mutation, Prisma integration | — | planned, see the table above |

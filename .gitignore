@@ -5,7 +5,7 @@ reports/
 playwright-report/
 test-results/
 allure-results/
-allure-report/
+/allure-report/
 .turbo/
 *.log
 .DS_Store

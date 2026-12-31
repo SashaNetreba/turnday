@@ -1,0 +1,15 @@
+{
+  "name": "@turnday/allure-report",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Builds the Allure HTML reports from allure-results/: a full one for CI and a text-only one for GitHub Pages (ADR 0009).",
+  "scripts": {
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "allure": "^3.34.1",
+    "vitest": "^5.1.2"
+  }
+}

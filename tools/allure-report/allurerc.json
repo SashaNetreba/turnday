@@ -1,0 +1,8 @@
+{
+  "hideLabels": ["host", "thread"],
+  "plugins": {
+    "awesome": {
+      "options": { "singleFile": true }
+    }
+  }
+}

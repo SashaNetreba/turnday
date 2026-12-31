@@ -10,6 +10,7 @@
     { "path": "apps/web" },
     { "path": "tests/e2e" },
     { "path": "tools/traceability" },
+    { "path": "tools/allure-report" },
     { "path": "tools/claude-hooks" }
   ]
 }

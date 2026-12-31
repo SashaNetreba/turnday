@@ -64,6 +64,7 @@ pnpm test:api                             # Supertest, no Docker
 pnpm --filter @turnday/e2e e2e:install    # once per machine: Playwright's Chromium
 pnpm test:e2e                             # builds, starts API + vite preview, runs Playwright
 pnpm test:e2e:ui                          # the same in Playwright's UI mode
+pnpm report:local                         # runs domain, importer, API and E2E, then builds the Allure report: allure-report/full/index.html
 ```
 
 ## Repository layout
@@ -94,6 +95,7 @@ tests/
   fixtures/            anonymised RezLynx sample export
 tools/
   traceability/        builds docs/traceability.md (rule → tests)
+  allure-report/       builds the Allure HTML reports: full, and text-only for publishing (ADR 0009)
   claude-hooks/        Bash guard for Claude Code
   gitleaks/            scan for secrets and guest data (hooks, CI) and the self-test of its rules
 ```
@@ -106,6 +108,7 @@ Domain folders depend one way: `time ← tasks, staff ← plan ← assign` (a st
 
 - [Domain model and business rules](docs/domain-model.md)
 - [Test strategy](docs/test-strategy.md) and the generated [traceability matrix](docs/traceability.md) (rule → tests)
+- [Test report](https://sashanetreba.github.io/turnday/) of the latest `main` (Allure): domain, importer, API and E2E tests
 - [Design mockups](docs/design/README.md), and where the app differs from them on purpose
 - Architecture decisions:
   - [0001 — Hexagonal architecture with a pure domain package](docs/adr/0001-hexagonal-architecture.md)
@@ -116,6 +119,7 @@ Domain folders depend one way: `time ← tasks, staff ← plan ← assign` (a st
   - [0006 — Walking skeleton: CSV upload API without a database](docs/adr/0006-walking-skeleton-csv-upload-api.md)
   - [0007 — BookRef identifies a booking across imports](docs/adr/0007-bookref-identifies-a-booking.md)
   - [0008 — Plain CSS with design tokens, and self-hosted Inter](docs/adr/0008-plain-css-tokens-and-self-hosted-inter.md)
+  - [0009 — Allure 3 HTML report, published without analytics](docs/adr/0009-allure-3-report-without-analytics.md)
 
 ## How this was built
 
