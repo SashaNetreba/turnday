@@ -15,6 +15,7 @@ apps/web          React + Vite manager page (upload CSV, pick a week, week grid)
 apps/api          NestJS REST API — thin: validates input, calls the domain, maps errors; seed in src/seed.ts until TURN-10
 packages/domain   pure TypeScript business logic — NO framework, NO I/O, NO Date.now()
   src/{time,tasks,staff,plan,assign}/   pipeline steps; src/index.ts is the only public entry point
+  src/access/                           who may do what (R19–R26a), beside the pipeline; not enforced by the API yet
   test/{rules,unit,support}/            rule tests, helper unit tests, fixtures
 packages/rezlynx-csv  RezLynx Guest List CSV → bookings + import warnings (reads only BookRef, Arrival, Departure, RoomID, and
                       RoomType for a check; RoomType is never stored)
@@ -26,14 +27,17 @@ tools/allure-report  builds the Allure HTML reports, without analytics (ADR 0009
 Hard rules:
 - `packages/domain` must not import from `apps/*`, Prisma, NestJS, React or Node built-ins (`fs`, `http`). This is enforced by dependency-cruiser in CI — never weaken that config to make a build pass.
 - Domain folders depend one way: `time ← tasks, staff ← plan ← assign` (a step may import any lower step; `tasks` and
-  `staff` never import each other). Enforced by dependency-cruiser (`pnpm arch`, rules `domain-*`, ADR 0005).
+  `staff` never import each other). `access` imports none of them, and none imports it. Enforced by dependency-cruiser
+  (`pnpm arch`, rules `domain-*`, ADR 0005).
 - The domain talks to the outside world only through **ports** (interfaces) defined in `packages/domain`. Adapters implement them.
 - Time is passed in, never read from the system inside the domain. A `Clock` port is planned; it comes with the
   API/adapters. Store UTC, display Europe/London.
 - `apps/web` imports only types from `@turnday/domain` (`pnpm arch`, rule `web-types-only-from-domain`). A value the page needs,
   such as the shift limit (R9a), comes in the API's answer.
 - Every business rule in `docs/domain-model.md` has an ID (R1, R5c…). Domain and importer tests reference that ID in their
-  name; API and E2E test titles carry no IDs (`docs/test-strategy.md`).
+  name. An API test title carries an ID only when the test proves that rule; E2E titles carry none (`docs/test-strategy.md`).
+  The seed's reserve id `R0` looks like a rule ID to the matrix (`H0`–`H4` don't): a title that names it starts with its rule
+  ID and a colon (`R18: reserve R0 …`), or doesn't name it.
 
 ## Design (web page)
 
@@ -52,7 +56,8 @@ Hard rules:
 - `pnpm test` — unit + property tests (Vitest + fast-check)
 - `pnpm arch` — architecture check (dependency-cruiser)
 - `pnpm verify` — lint + typecheck + arch + unit/property tests (run before every commit)
-- `pnpm test:matrix` — regenerates `docs/traceability.md`; commit it (CI and pre-push fail if it is stale)
+- `pnpm test:matrix` — runs the domain, importer and API tests and regenerates `docs/traceability.md`; commit it (CI and
+  pre-push fail if it is stale)
 - `pnpm build` — builds the packages (`tsc -b`) and the web page (Vite)
 - `pnpm dev` — API on :3000 and the Vite dev server (proxies `/api`) in parallel
 - `pnpm test:api` — API tests (Supertest on the Nest testing module, no Docker; Testcontainers comes with TURN-10)

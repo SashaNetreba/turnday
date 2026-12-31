@@ -13,7 +13,7 @@ Which tests cover which rule is listed in the generated [traceability matrix](tr
 | Unit — example | One rule, one concrete scenario with readable dates and times (e.g. "Fri 13 Nov, cottage 5") | Vitest | exists | `pnpm test` |
 | Property-based | An invariant from §6 holds for any generated week of bookings and overrides | Vitest + fast-check | exists | `pnpm test` |
 | Architecture | `packages/domain` stays pure: no apps, Prisma, NestJS, React or Node built-ins; no cycles; folders depend one way (`time ← tasks, staff ← plan ← assign`, ADR 0005) | dependency-cruiser | exists | `pnpm arch` |
-| Traceability | Every rule and invariant is linked to passing tests; uncovered ones are listed | `tools/traceability` (Vitest JSON report + domain-model.md) | exists | `pnpm test:matrix` |
+| Traceability | Every rule and invariant is linked to passing tests; uncovered ones are listed | `tools/traceability` (domain, importer and API Vitest JSON reports + domain-model.md) | exists | `pnpm test:matrix` |
 | Mutation | Tests actually fail when domain code is changed — no vacuous passes | Stryker (ADR 0002) | planned | — |
 | Integration | Adapters work against real input and infrastructure: RezLynx CSV importer on `tests/fixtures/*.sample.csv` (exists); Prisma on PostgreSQL (planned, TURN-10) | Vitest; Testcontainers with TURN-10 | partly | `pnpm test` |
 | API | REST endpoints validate input, call the domain and map errors (`POST /api/schedule`) | Supertest on the Nest testing module, no Docker; Testcontainers with TURN-10 | exists | `pnpm test:api` |
@@ -25,11 +25,16 @@ CI then runs `pnpm test:matrix` and fails if the committed `docs/traceability.md
 The `api` and `e2e` CI jobs run `pnpm test:api` and `pnpm test:e2e`; pre-push runs `pnpm test:api` locally.
 The `gitleaks` CI job runs the self-test and scans the history and the files.
 
-API and E2E test titles carry no rule IDs: the matrix reads only the domain and importer test reports, so an ID there would
-credit nothing. The API-only policy (Monday week start, ADR 0006) is covered there, not in the matrix. The import warnings
-without a rule ID (domain-model §8) are covered there and in the importer's tests; the matrix lists the importer's tests
-without an ID under "Tests without a rule or invariant". The findings of R17 are tested in the domain; their messages, their
-place before the other warnings and the two required export dates are tested at the API and E2E levels.
+The matrix reads three test reports: domain, importer and API. Its **Levels** column says where a rule's passing tests are.
+`domain` alone does not show that the API applies the rule: `isAllowed` (R19–R26a) is tested, but no endpoint asks it yet.
+
+- **An API test title carries a rule ID only when the test proves that rule** at the API, in the form below. Otherwise it has
+  no ID and is listed under "Tests without a rule or invariant", like the importer's tests without one.
+- **E2E test titles carry no rule IDs:** the matrix doesn't read their report, so an ID there would credit nothing.
+
+The API-only policy (Monday week start, ADR 0006) has no rule ID and is covered by API tests. The import warnings without a
+rule ID (domain-model §8) are covered there and in the importer's tests. The findings of R17 are tested in the domain; their
+messages, their place before the other warnings and the two required export dates are tested at the API and E2E levels.
 
 How the E2E tests check the page's design (`tests/e2e`):
 
@@ -122,6 +127,8 @@ Tests reference rule and invariant IDs **in the test title**, so the traceabilit
   Watch out for times: in `R5f Monday check-in 14:30 waits`, the first colon is inside `14:30`. Times belong after the
   colon: `R5f: a Monday check-in at 14:30 waits`.
 - A title with IDs but no colon credits nothing and is listed as non-conforming (`IDs but no colon prefix`).
+- The seed's reserve id `R0` looks like a rule ID to the matrix; the regulars' ids `H0`–`H4` don't. A title that names `R0`
+  starts with its rule ID and a colon (`R18: reserve R0 …`), or doesn't name it (`the seed team of 5 regulars and 1 reserve`).
 - Rule IDs are whole tokens: `R5` never matches `R5a`, and `R5a` never matches `R5`.
 - Invariants are written `invariant <n>` (lowercase), once per invariant: `invariant 11 / invariant 12`, never
   `invariants 11, 12`, `Invariant 11` or `inv 11`. Such near misses are reported as non-conforming.
@@ -151,7 +158,7 @@ TypeScript file directly with Node's built-in type stripping. `.nvmrc` stays on 
 | One domain test file | `pnpm --filter @turnday/domain test test/rules/R5a.time-overrides.test.ts` | no `--` before the file: with it, every file runs |
 | Domain coverage | `pnpm --filter @turnday/domain test:coverage` | line/branch coverage, not mutation |
 | Architecture | `pnpm arch` | |
-| Traceability matrix | `pnpm test:matrix` | runs the domain and importer tests, writes `docs/traceability.md`; commit the result |
+| Traceability matrix | `pnpm test:matrix` | runs the domain, importer and API tests, writes `docs/traceability.md`; commit the result |
 | Importer (integration on the sample) | `pnpm --filter @turnday/rezlynx-csv test` | also part of `pnpm test` |
 | API | `pnpm test:api` | Supertest, no Docker |
 | E2E | `pnpm test:e2e` | once per machine first: `pnpm --filter @turnday/e2e e2e:install` |

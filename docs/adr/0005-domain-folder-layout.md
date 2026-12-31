@@ -17,6 +17,9 @@ dependency-cruiser enforces the direction. `src/index.ts` stays the only public 
 `packages/domain/test/` (`rules/` for rule tests, `unit/` for helper tests, `support/` for fixtures split by topic).
 Adapters become workspace packages under `packages/*`, not a root `infrastructure/` folder.
 
+Added 2026-12-30 (TURN-10): `access/` (who may do what, R19–R26a) is not a pipeline step. It stands beside the pipeline: it
+imports no other domain folder, and none imports it (dependency-cruiser rule `domain-access-is-separate`).
+
 ## Alternatives considered
 - Keep `src/` flat — the dependency direction stays a convention nobody checks.
 - Folders by kind (entities, services) — a file's folder says nothing about where it may import from; every rule

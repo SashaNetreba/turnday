@@ -84,6 +84,22 @@ module.exports = {
       from: { path: '^packages/domain/src/plan/' },
       to: { path: '^packages/domain/src/assign/' },
     },
+    // src/access/ stands beside the pipeline (ADR 0005). One rule, two directions.
+    {
+      name: 'domain-access-is-separate',
+      comment: 'src/access/ imports no other domain folder (ADR 0005).',
+      severity: 'error',
+      from: { path: '^packages/domain/src/access/' },
+      to: { path: '^packages/domain/src/(time|tasks|staff|plan|assign)/' },
+    },
+    {
+      name: 'domain-access-is-separate',
+      comment:
+        'No pipeline folder imports src/access/: planning knows nothing of users (ADR 0005).',
+      severity: 'error',
+      from: { path: '^packages/domain/src/(time|tasks|staff|plan|assign)/' },
+      to: { path: '^packages/domain/src/access/' },
+    },
     {
       name: 'no-circular',
       severity: 'error',

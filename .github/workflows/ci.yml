@@ -25,6 +25,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm verify
+      # Prints every test name: pnpm verify names only the files, and the log must show the time zone test ran on Linux.
+      - run: pnpm --filter @turnday/domain test test/rules/R22a-R22b.single-use-link.test.ts --reporter=verbose
       # docs/traceability.md is generated: fail if the committed copy is stale.
       - run: pnpm test:matrix && git diff --exit-code docs/traceability.md
 
