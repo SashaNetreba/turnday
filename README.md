@@ -80,6 +80,7 @@ packages/
       staff/           housekeepers, availability
       plan/            headcount per day, day planning (R5c–R5g, R10–R10b)
       assign/          who cleans what (R5h, R7a, R9–R12)
+      access/          who may do what (R19–R26a); beside the pipeline, not enforced by the API yet
       index.ts         the only public entry point
     test/
       rules/           rule tests, file named by the rule IDs it covers
@@ -98,7 +99,8 @@ tools/
 ```
 
 Domain folders depend one way: `time ← tasks, staff ← plan ← assign` (a step may import any lower step; `tasks` and
-`staff` never import each other). `pnpm arch` (dependency-cruiser) fails on an import against that direction.
+`staff` never import each other). `access` stands apart: it imports none of them, and none imports it. `pnpm arch`
+(dependency-cruiser) fails on an import against these rules.
 
 ## Docs
 

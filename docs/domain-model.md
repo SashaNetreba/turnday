@@ -1,6 +1,9 @@
 # Domain Model — Housekeeping Scheduler
 
-> Status: **v0.12** — implemented: R1–R12 (except R8), R16, R17, R29; R18–R28a are specified, not implemented · Owner: Oleksandra Netreba
+> Status: **v0.13** — implemented: R1–R12 (except R8), R16, R17, R29; the access decisions of R19, R19a, R21–R23, R23b, R24, R26
+> and R26a exist in the domain, but nothing enforces them yet (sign-in comes later in TURN-10); the rest of R18–R28a is
+> specified, not implemented · Owner: Oleksandra Netreba
+> v0.13 (TURN-10): §5 — a reserve signs in as a housekeeper, with the same rights.
 > v0.12 (TURN-50): new R29 — a booking without a cottage is reported and not planned, instead of rejecting the import; §8 —
 > an empty `RoomID`, and the RezLynx checks of 2026-12-27 (cancelled bookings, checked-out guests, `BookRef` suffixes).
 > v0.11 (TURN-10): new R18–R26a (access) and R27–R28a (publishing, manual moves); §5 — the role × action matrix; §3 —
@@ -15,7 +18,7 @@
 > `DEADLINE_PASSED` shortfalls ordered by deadline, cottage, departure date (R5g, invariant 7).
 > This document describes the business domain independently of any framework, database or UI.
 > The rules live in `packages/domain`. Which rules and invariants have tests, and which do not yet
-> (R8, R13–R15 and R18–R28a are not built), is listed in the generated [traceability matrix](traceability.md).
+> (among them R8, R13–R15 and R27–R28a, which are not built), is listed in the generated [traceability matrix](traceability.md).
 
 ---
 
@@ -707,6 +710,9 @@ Each user has exactly one role (R23). ✓ = everyone's · **own** = only her own
 
 **Manager and Admin have the same permissions today.** The only difference is that the last active admin is protected (R23b).
 A manager can also invite an admin or change their own role (R22, R23), so the two roles are not a security boundary.
+
+**A reserve signs in as a housekeeper.** There is no separate role: a reserve housekeeper (R10b) has the role `HOUSEKEEPER` and
+the same rights as a regular one. The `reserve` flag affects only planning.
 
 ---
 

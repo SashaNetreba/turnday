@@ -17,7 +17,7 @@
     "test:e2e:ui": "pnpm build && pnpm --filter @turnday/e2e test:e2e:ui",
     "build": "tsc -b && pnpm --filter @turnday/web build",
     "dev": "tsc -b && pnpm --parallel --filter @turnday/api --filter @turnday/web dev",
-    "test:matrix": "tsc -b && pnpm --filter @turnday/domain exec vitest run --reporter=default --reporter=json --outputFile=../../reports/vitest-domain.json && pnpm --filter @turnday/rezlynx-csv exec vitest run --reporter=default --reporter=json --outputFile=../../reports/vitest-rezlynx-csv.json && node tools/traceability/src/cli.ts reports/vitest-domain.json reports/vitest-rezlynx-csv.json",
+    "test:matrix": "tsc -b && pnpm --filter @turnday/domain exec vitest run --reporter=default --reporter=json --outputFile=../../reports/vitest-domain.json && pnpm --filter @turnday/rezlynx-csv exec vitest run --reporter=default --reporter=json --outputFile=../../reports/vitest-rezlynx-csv.json && pnpm --filter @turnday/api exec vitest run --reporter=default --reporter=json --outputFile=../../reports/vitest-api.json && node tools/traceability/src/cli.ts reports/vitest-domain.json reports/vitest-rezlynx-csv.json reports/vitest-api.json",
     "verify": "pnpm lint && pnpm typecheck && pnpm arch && pnpm test",
     "prepare": "lefthook install"
   },

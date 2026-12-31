@@ -73,7 +73,7 @@ const schedule = (
 const messageOf = (res: request.Response): string => (res.body as { message: string }).message;
 
 describe('POST /api/schedule — CSV upload + week start → schedule (ADR 0006)', () => {
-  it('schedules the sample week Mon 9 – Sun 15 Nov 2026 with the seed team H0–H4 + R0', async () => {
+  it('schedules the sample week Mon 9 – Sun 15 Nov 2026 with the seed team of 5 regulars and 1 reserve', async () => {
     const res = await schedule(sample, '2026-11-09');
 
     expect(res.status).toBe(200);

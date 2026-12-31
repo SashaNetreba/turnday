@@ -281,6 +281,56 @@ describe('buildMatrix', () => {
   });
 });
 
+describe('levels', () => {
+  const DOMAIN = 'packages/domain/test/rules/R5.test.ts';
+  const IMPORTER = 'packages/rezlynx-csv/test/parse.test.ts';
+  const API = 'apps/api/test/schedule.api.test.ts';
+  const levels = (tests: TestCase[], id: string): string[] | undefined =>
+    buildMatrix(model, tests).rules.find((r) => r.id === id)?.levels;
+
+  it('come from the path of each passing test: once each, always as domain, importer, API', () => {
+    const tests = [
+      test('R5: at the API', [], 'passed', API),
+      test('R5: in the importer', [], 'passed', IMPORTER),
+      test('R5: in the domain', [], 'passed', DOMAIN),
+      test('R5: again in the domain', [], 'passed', DOMAIN),
+      test('R1: only at the API', [], 'passed', API),
+    ];
+    expect(levels(tests, 'R5')).toEqual(['domain', 'importer', 'API']);
+    expect(levels(tests, 'R1')).toEqual(['API']);
+    expect(levels(tests, 'R10')).toEqual([]);
+  });
+
+  it('a test that is skipped or failed adds no level', () => {
+    const tests = [
+      test('R5: in the domain', [], 'passed', DOMAIN),
+      test('R5: skipped', [], 'skipped', API),
+      test('R5: failed', [], 'failed', IMPORTER),
+    ];
+    expect(levels(tests, 'R5')).toEqual(['domain']);
+  });
+
+  it('a test from any other path is shown as "other", never as one of the three', () => {
+    expect(levels([test('R5: x', [], 'passed', 'packages/new/test/x.test.ts')], 'R5')).toEqual([
+      'other',
+    ]);
+  });
+
+  it('are a column of the rules table, with a dash for an uncovered rule; invariants have no such column', () => {
+    const md = renderMarkdown(
+      buildMatrix(model, [
+        test('R1: x', [], 'passed', API),
+        test('invariant 1 / R1: y', [], 'passed', DOMAIN),
+      ]),
+    );
+    expect(md).toContain('\n| Rule | Tests | Levels | Status |\n|---|---|---|---|\n');
+    expect(md).toContain('\n| R1 | 2 | domain, API | covered |\n');
+    expect(md).toContain('\n| R5 | 0 | – | **NOT COVERED** |\n');
+    expect(md).toContain('\n| Invariant | Tests | Status |\n|---|---|---|\n');
+    expect(md).toContain('\n| 1 | 1 | covered |\n');
+  });
+});
+
 describe('ordering and stable output', () => {
   it('compareIds sorts naturally: R5 < R5a < R5b < R10 and 4 < 4a < 11', () => {
     expect(['R10', 'R5b', 'R5', 'R1', 'R5a'].sort(compareIds)).toEqual([
@@ -315,9 +365,13 @@ describe('ordering and stable output', () => {
   });
 
   it('marks uncovered rules and invariants as NOT COVERED and contains no timestamps', () => {
-    const md = renderMarkdown(buildMatrix(model, [test('R1: x')]));
-    expect(md).toMatch(/\| R5a Late checkout \/ early check-in \| 0 \| \*\*NOT COVERED\*\* \|/);
-    expect(md).toMatch(/\| R1 \| 1 \| covered \|/);
+    const md = renderMarkdown(
+      buildMatrix(model, [test('R1: x', [], 'passed', 'packages/domain/test/a.test.ts')]),
+    );
+    expect(md).toMatch(
+      /\| R5a Late checkout \/ early check-in \| 0 \| – \| \*\*NOT COVERED\*\* \|/,
+    );
+    expect(md).toMatch(/\| R1 \| 1 \| domain \| covered \|/);
     expect(md).toMatch(/\| 4a \| 0 \| \*\*NOT COVERED\*\* \|/);
     expect(md).not.toMatch(/\d{4}-\d{2}-\d{2}T/);
   });
