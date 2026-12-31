@@ -72,7 +72,8 @@ How the E2E tests check the page's design (`tests/e2e`):
   are public. `ci-uploads.test.ts` reads the workflows and fails if an upload doesn't wait for its scan.
 - `pnpm report` (`tools/allure-report`, ADR 0009) builds two self-contained pages from `allure-results/`:
   `allure-report/full/` with all attachments, for debugging, and `allure-report/public/` with text attachments only, for
-  publishing. GitHub Pages comes later in TURN-13.
+  publishing. The CI job `pages` publishes the public one at <https://sashanetreba.github.io/turnday/> after each push to
+  `main`, also when tests failed.
 - `pnpm report` fails, and leaves no report behind, if
   - the domain, importer, API or E2E tests have no results,
   - a test has more than one result: `allure-results/` then holds several runs, and `pnpm report:local` clears it first,

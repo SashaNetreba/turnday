@@ -187,3 +187,26 @@ jobs:
           name: allure-report
           path: allure-report/full/
           retention-days: 14
+      # For the job `pages`: only the public report, which holds no traces, videos or screenshots.
+      - uses: actions/upload-pages-artifact@v5
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          path: allure-report/public/
+
+  # Publishes the public report on GitHub Pages, from main only (ADR 0009). Also when tests failed: without !cancelled(),
+  # GitHub would skip this job after any failed job, and the page would keep an old green report.
+  # The only job that may write, so it runs nothing from this repo: no checkout, no install.
+  pages:
+    needs: report
+    if: ${{ !cancelled() && needs.report.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

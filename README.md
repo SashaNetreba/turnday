@@ -108,6 +108,7 @@ Domain folders depend one way: `time ← tasks, staff ← plan ← assign` (a st
 
 - [Domain model and business rules](docs/domain-model.md)
 - [Test strategy](docs/test-strategy.md) and the generated [traceability matrix](docs/traceability.md) (rule → tests)
+- [Test report](https://sashanetreba.github.io/turnday/) of the latest `main` (Allure): domain, importer, API and E2E tests
 - [Design mockups](docs/design/README.md), and where the app differs from them on purpose
 - Architecture decisions:
   - [0001 — Hexagonal architecture with a pure domain package](docs/adr/0001-hexagonal-architecture.md)

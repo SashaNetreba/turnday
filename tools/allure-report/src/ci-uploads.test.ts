@@ -5,11 +5,18 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
+/** The jobs of a workflow as text, without full-line comments. */
+function jobsOf(workflow: string): string[] {
+  const code = workflow.replace(/^ *#.*\n/gm, '');
+  return code
+    .slice(code.indexOf('\njobs:\n'))
+    .split(/^ {2}(?=[\w-]+:$)/m)
+    .slice(1);
+}
+
 /** The uploads, as "job: path", that don't wait for a scan of that folder earlier in the same job. */
 function unscannedUploads(workflow: string): string[] {
-  const code = workflow.replace(/^ *#.*\n/gm, '');
-  const jobs = code.slice(code.indexOf('\njobs:\n')).split(/^ {2}(?=[\w-]+:$)/m);
-  return jobs.slice(1).flatMap((job) => {
+  return jobsOf(workflow).flatMap((job) => {
     const [head = '', ...steps] = job.split(/^ {6}- /m);
     return steps.flatMap((step, index) => {
       if (!/^ *uses: actions\/upload-/m.test(step)) return [];
@@ -24,8 +31,9 @@ function unscannedUploads(workflow: string): string[] {
             s.split('\n').some((line) => line.endsWith(`tools/gitleaks/scan.sh output ${path}`)),
         );
       // `pnpm report` scans by itself, and leaves no allure-report/ if it finds something.
+      // A condition with always(), failure() or cancelled() could upload although `pnpm report` failed.
       const built =
-        condition === undefined &&
+        !/(?:always|failure|cancelled)\(/.test(condition ?? '') &&
         path.startsWith('allure-report/') &&
         before.some((s) => /^ *run: pnpm report$/m.test(s));
       return scanned || built ? [] : [`${head.split(':')[0] ?? ''}: ${path}`];
@@ -42,6 +50,29 @@ describe('uploads in the CI workflows', () => {
 
   it('ci.yml has uploads, so the test above checks something', () => {
     expect(readFileSync(`${workflows}ci.yml`, 'utf8')).toContain('uses: actions/upload-artifact@');
+  });
+});
+
+describe('GitHub Pages in ci.yml', () => {
+  const ci = readFileSync(`${workflows}ci.yml`, 'utf8');
+  const onlyMain = "github.event_name == 'push' && github.ref == 'refs/heads/main'";
+
+  it('gets only the public report, and only from a push to main', () => {
+    const uploads = jobsOf(ci)
+      .flatMap((job) => job.split(/^ {6}- /m))
+      .filter((step) => step.includes('uses: actions/upload-pages-artifact@'));
+    expect(uploads).toHaveLength(1);
+    expect(uploads[0]).toMatch(/^ *path: allure-report\/public\/$/m);
+    expect(uploads[0]).toContain(`if: ${onlyMain}\n`);
+  });
+
+  it('is deployed by one job, only for main, and that job alone may write', () => {
+    const [pages = '', ...more] = jobsOf(ci).filter((job) => job.includes('actions/deploy-pages@'));
+    expect(more).toEqual([]);
+    expect(pages).toContain(`&& ${onlyMain} }}\n`);
+    expect(pages).toContain('    permissions:\n      pages: write\n      id-token: write\n    ');
+    expect(ci.match(/: ?write\b/g)).toHaveLength(2);
+    expect(ci).toContain('\npermissions:\n  contents: read\n\n');
   });
 });
 
@@ -85,6 +116,9 @@ ${condition}        with:
     const report = '      - run: pnpm report\n';
     const page = 'allure-report/full/';
     expect(unscannedUploads(job(report, upload('', page)))).toEqual([]);
+    // Without always(), failure() or cancelled(), GitHub adds success() to a condition.
+    const main = "        if: github.ref == 'refs/heads/main'\n";
+    expect(unscannedUploads(job(report, upload(main, page)))).toEqual([]);
     expect(unscannedUploads(job(upload('', page)))).toEqual(['api: allure-report/full']);
     expect(unscannedUploads(job(report, upload('        if: always()\n', page)))).toEqual([
       'api: allure-report/full',
