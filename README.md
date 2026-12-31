@@ -64,7 +64,7 @@ pnpm test:api                             # Supertest, no Docker
 pnpm --filter @turnday/e2e e2e:install    # once per machine: Playwright's Chromium
 pnpm test:e2e                             # builds, starts API + vite preview, runs Playwright
 pnpm test:e2e:ui                          # the same in Playwright's UI mode
-pnpm report:local                         # runs both, then builds the Allure report: allure-report/full/index.html
+pnpm report:local                         # runs domain, importer, API and E2E, then builds the Allure report: allure-report/full/index.html
 ```
 
 ## Repository layout

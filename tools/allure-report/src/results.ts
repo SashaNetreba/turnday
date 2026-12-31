@@ -12,6 +12,14 @@ const EXPECTED_SUITES: readonly {
   readonly has: (r: RawResult) => boolean;
 }[] = [
   {
+    name: 'Domain (@turnday/domain)',
+    has: (r) => r.fullName?.startsWith('@turnday/domain:') === true,
+  },
+  {
+    name: 'Importer (@turnday/rezlynx-csv)',
+    has: (r) => r.fullName?.startsWith('@turnday/rezlynx-csv:') === true,
+  },
+  {
     name: 'API (@turnday/api)',
     has: (r) => r.fullName?.startsWith('@turnday/api:') === true,
   },

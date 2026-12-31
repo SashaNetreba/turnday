@@ -7,19 +7,28 @@ const e2e: RawResult = {
   fullName: 'schedule.e2e.ts › a',
   labels: [{ name: 'framework', value: 'playwright' }],
 };
+const domain: RawResult = { fullName: '@turnday/domain:test/rules/R6.test.ts#a' };
+const importer: RawResult = { fullName: '@turnday/rezlynx-csv:test/reimport.test.ts#a' };
 
 describe('missingSuites', () => {
   it('is empty when every expected suite has a result', () => {
-    expect(missingSuites([api, e2e])).toEqual([]);
+    expect(missingSuites([domain, importer, api, e2e])).toEqual([]);
   });
 
   it('names a suite without results, so a partial report cannot look complete', () => {
-    expect(missingSuites([api])).toEqual(['E2E (Playwright)']);
-    expect(missingSuites([e2e])).toEqual(['API (@turnday/api)']);
+    expect(missingSuites([importer, api, e2e])).toEqual(['Domain (@turnday/domain)']);
+    expect(missingSuites([domain, api, e2e])).toEqual(['Importer (@turnday/rezlynx-csv)']);
+    expect(missingSuites([domain, importer, e2e])).toEqual(['API (@turnday/api)']);
+    expect(missingSuites([domain, importer, api])).toEqual(['E2E (Playwright)']);
   });
 
   it('names every suite when there are no results at all', () => {
-    expect(missingSuites([])).toEqual(['API (@turnday/api)', 'E2E (Playwright)']);
+    expect(missingSuites([])).toEqual([
+      'Domain (@turnday/domain)',
+      'Importer (@turnday/rezlynx-csv)',
+      'API (@turnday/api)',
+      'E2E (Playwright)',
+    ]);
   });
 });
 

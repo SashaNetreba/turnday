@@ -64,7 +64,8 @@ How the E2E tests check the page's design (`tests/e2e`):
 
 ## Reports
 
-- API (allure-vitest) and E2E (allure-playwright) tests write raw Allure results to `allure-results/`. CI uploads them
+- API (allure-vitest) and E2E (allure-playwright) tests write raw Allure results to `allure-results/`. Domain and importer tests
+  do so only with `pnpm test:allure` (`ALLURE_RESULTS=1`), so git hooks and mutant runs write none for them. CI uploads them
   as artifacts, together with Playwright's HTML report (and traces on failure), kept 14 days. The CI job `report` builds the
   Allure report from them, also when tests failed, and uploads the full one as `allure-report`.
 - CI uploads test output only after `scan.sh output` or `pnpm report` found nothing in it, because artifacts of a public repo
@@ -73,7 +74,7 @@ How the E2E tests check the page's design (`tests/e2e`):
   `allure-report/full/` with all attachments, for debugging, and `allure-report/public/` with text attachments only, for
   publishing. GitHub Pages comes later in TURN-13.
 - `pnpm report` fails, and leaves no report behind, if
-  - the API or the E2E tests have no results,
+  - the domain, importer, API or E2E tests have no results,
   - a test has more than one result: `allure-results/` then holds several runs, and `pnpm report:local` clears it first,
   - gitleaks finds a secret or guest data in the raw results or in the built pages,
   - a page loads anything from another server (Allure's page has Google Analytics; the tool removes it),
@@ -165,5 +166,5 @@ TypeScript file directly with Node's built-in type stripping. `.nvmrc` stays on 
 | API | `pnpm test:api` | Supertest, no Docker |
 | E2E | `pnpm test:e2e` | once per machine first: `pnpm --filter @turnday/e2e e2e:install` |
 | E2E, interactive | `pnpm test:e2e:ui` | Playwright UI mode, same API + `vite preview` servers |
-| Allure report | `pnpm report:local` | deletes old results, runs API and E2E, builds both reports; `pnpm report` only builds them |
+| Allure report | `pnpm report:local` | deletes old results, runs domain, importer, API and E2E, builds both reports; `pnpm report` only builds them |
 | Mutation, Prisma integration | — | planned, see the table above |

@@ -46,7 +46,7 @@ const screenshot: Attachment = {
 };
 
 let cases = 0;
-/** Raw results of one passed API test and one failed E2E test, in new folders. */
+/** Raw results of a passed domain, importer and API test and a failed E2E test, in new folders. */
 function sample(
   attachments: Attachment[],
   message = 'expected 5',
@@ -58,6 +58,17 @@ function sample(
   const write = (name: string, result: object): void => {
     writeFileSync(join(results, `${name}-result.json`), JSON.stringify({ ...base, ...result }));
   };
+  for (const name of ['domain', 'rezlynx-csv']) {
+    write(name, {
+      uuid: name,
+      historyId: name,
+      name: `a ${name} test`,
+      fullName: `@turnday/${name}:test/a.test.ts#a`,
+      status: 'passed',
+      attachments: [],
+      labels: [],
+    });
+  }
   write('api', {
     uuid: 'api',
     historyId: 'api',

@@ -27,6 +27,21 @@ jobs:
       # The tests of `pnpm report` plant a secret and run the real gitleaks.
       - uses: ./.github/actions/install-gitleaks
       - run: pnpm verify
+      # Test output (ADR 0009), as in the job `api`: the domain and importer tests again, now with Allure results. Unlike
+      # `pnpm verify`, it runs both when lint or one of them fails. Stays above test:matrix, which writes API results too.
+      - run: pnpm test:allure
+        if: ${{ !cancelled() }}
+      - name: Scan the test output
+        id: scan
+        if: ${{ !cancelled() }}
+        run: bash tools/gitleaks/scan.sh output allure-results
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.scan.outcome == 'success' }}
+        with:
+          name: allure-results-domain-importer
+          path: allure-results/
+          retention-days: 14
+      # End of test output.
       # Prints every test name: pnpm verify names only the files, and the log must show the time zone test ran on Linux.
       - run: pnpm --filter @turnday/domain test test/rules/R22a-R22b.single-use-link.test.ts --reporter=verbose
       # docs/traceability.md is generated: fail if the committed copy is stale.
@@ -145,10 +160,10 @@ jobs:
       # Fail on high/critical advisories. Dependabot alerts may not cover pnpm 12 lockfiles.
       - run: pnpm audit --audit-level high
 
-  # Allure HTML report from the raw results of `api` and `e2e`, also when their tests failed (ADR 0009). `pnpm report` scans
-  # the results and the built pages; it fails if one of the two jobs uploaded no results.
+  # Allure HTML report from the raw results of `verify`, `api` and `e2e`, also when their tests failed (ADR 0009).
+  # `pnpm report` scans the results and the built pages; it fails if a test suite has no results.
   report:
-    needs: [api, e2e]
+    needs: [verify, api, e2e]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
