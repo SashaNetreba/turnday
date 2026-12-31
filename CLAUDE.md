@@ -20,6 +20,7 @@ packages/rezlynx-csv  RezLynx Guest List CSV → bookings + import warnings (rea
                       RoomType for a check; RoomType is never stored)
 packages/<adapter> later adapters, one workspace package each: Prisma/PostgreSQL, RezLynx API
 tests/e2e         Playwright E2E (@turnday/e2e), Chromium only
+tools/allure-report  builds the Allure HTML reports, without analytics (ADR 0009)
 ```
 
 Hard rules:
@@ -57,7 +58,11 @@ Hard rules:
 - `pnpm test:api` — API tests (Supertest on the Nest testing module, no Docker; Testcontainers comes with TURN-10)
 - `pnpm test:e2e` — builds, starts API + `vite preview`, runs Playwright. Once per machine:
   `pnpm --filter @turnday/e2e e2e:install` (never `pnpm exec playwright install`). `pnpm test:e2e:ui` opens UI mode.
-- API and E2E tests write raw Allure results to `allure-results/` (CI artifact); the HTML report comes with TURN-13.
+- `pnpm report` — builds two Allure HTML reports from `allure-results/`, which the API and E2E tests write (ADR 0009):
+  `allure-report/full/` with all attachments, `allure-report/public/` with text attachments only. It fails, and leaves no
+  report, if gitleaks finds something or the folder holds more than one run. Upload or publish test output only after
+  `tools/gitleaks/scan.sh output <folder>`.
+- `pnpm report:local` — deletes `allure-results/`, runs the API and E2E tests, then `pnpm report`, also when tests fail.
 - `brew install gitleaks` — once per machine; without it the pre-commit and pre-push hooks fail. The version
   and checksum CI uses are pinned in `tools/gitleaks/version.env` (Dependabot doesn't update it): bump both by hand, to a
   release at least 7 days old. The hooks warn, without failing, if the local version differs.

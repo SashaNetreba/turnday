@@ -116,6 +116,37 @@ must_fail 'history: fails if git log fails (no commit yet)' env GIT_DIR="$work/e
 git clone -q --depth 1 "file://$root" "$work/shallow" || { echo "self-test: could not clone" >&2; exit 1; }
 must_fail 'history: fails in a shallow clone' env GIT_DIR="$work/shallow/.git" bash "$scan" history
 
+# scan.sh output: what a test run wrote, before CI uploads or publishes it (ADR 0009).
+# check_output <expected exit code> <text the output must hold, or ""> <folder> <what is proven>
+# The text matters: scan.sh also exits 1 when it can't scan, and that must not look like a catch.
+check_output() {
+  local want="$1" text="$2" dir="$3" label="$4" out got
+  out="$(bash "$scan" output "$dir" 2>&1)"
+  got=$?
+  if [ "$got" -eq "$want" ] && [[ "$out" == *"$text"* ]] && [[ "$out" != *"$token"* ]]; then
+    echo "ok    scan.sh output: $label"
+  else
+    echo "FAIL  scan.sh output: $label: exit $got (expected $want, with \"$text\" and without the secret itself)"
+    failures=$((failures + 1))
+  fi
+}
+command -v zip >/dev/null 2>&1 || { echo "self-test: zip is not installed" >&2; exit 1; }
+out="$work/output"
+mkdir -p "$out/clean" "$out/text" "$out/trace" "$out/base64" "$out/guest" "$out/empty" "$work/trace"
+printf '{"message":"ok"}\n' >"$out/clean/a-result.json"
+printf '{"message":"token %s"}\n' "$token" >"$out/text/a-result.json"
+printf 'authorization: %s\n' "$token" >"$work/trace/trace.network"
+zip -q -j "$out/trace/a-attachment.zip" "$work/trace/trace.network" || { echo "self-test: zip failed" >&2; exit 1; }
+printf '<script>d("a.txt","%s")</script>\n' "$(printf 'token %s\n' "$token" | base64 | tr -d '\n')" >"$out/base64/index.html"
+printf 'page: %s\n' "$row" >"$out/guest/a-attachment.md"
+check_output 0 '' "$out/clean" 'clean test output passes'
+check_output 1 github-pat "$out/text" 'a planted secret in a test result'
+check_output 1 github-pat "$out/trace" 'a planted secret inside a trace (zip)'
+check_output 1 github-pat "$out/base64" 'a planted secret in a text attachment inside the HTML report'
+check_output 1 "$R" "$out/guest" 'a guest row in a text attachment'
+check_output 1 'nothing to scan' "$out/empty" 'an empty folder fails'
+check_output 1 'nothing to scan' "$out/missing" 'a missing folder fails'
+
 # scan.sh warns, without failing, if the installed gitleaks is not the version CI uses. A stand-in reports the version.
 # check_version <reported version> <yes|no: warning expected> <what is proven>
 check_version() {

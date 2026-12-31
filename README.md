@@ -64,6 +64,7 @@ pnpm test:api                             # Supertest, no Docker
 pnpm --filter @turnday/e2e e2e:install    # once per machine: Playwright's Chromium
 pnpm test:e2e                             # builds, starts API + vite preview, runs Playwright
 pnpm test:e2e:ui                          # the same in Playwright's UI mode
+pnpm report:local                         # runs both, then builds the Allure report: allure-report/full/index.html
 ```
 
 ## Repository layout
@@ -93,6 +94,7 @@ tests/
   fixtures/            anonymised RezLynx sample export
 tools/
   traceability/        builds docs/traceability.md (rule → tests)
+  allure-report/       builds the Allure HTML reports: full, and text-only for publishing (ADR 0009)
   claude-hooks/        Bash guard for Claude Code
   gitleaks/            scan for secrets and guest data (hooks, CI) and the self-test of its rules
 ```

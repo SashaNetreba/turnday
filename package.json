@@ -18,6 +18,8 @@
     "build": "tsc -b && pnpm --filter @turnday/web build",
     "dev": "tsc -b && pnpm --parallel --filter @turnday/api --filter @turnday/web dev",
     "test:matrix": "tsc -b && pnpm --filter @turnday/domain exec vitest run --reporter=default --reporter=json --outputFile=../../reports/vitest-domain.json && pnpm --filter @turnday/rezlynx-csv exec vitest run --reporter=default --reporter=json --outputFile=../../reports/vitest-rezlynx-csv.json && node tools/traceability/src/cli.ts reports/vitest-domain.json reports/vitest-rezlynx-csv.json",
+    "report": "node tools/allure-report/src/cli.ts",
+    "report:local": "node tools/allure-report/src/clean.ts && (pnpm test:api; pnpm test:e2e; pnpm report)",
     "verify": "pnpm lint && pnpm typecheck && pnpm arch && pnpm test",
     "prepare": "lefthook install"
   },

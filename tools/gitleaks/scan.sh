@@ -3,6 +3,8 @@
 #   scan.sh staged    staged changes (pre-commit)
 #   scan.sh history   every commit of the local branches and HEAD (pre-push, CI)
 #   scan.sh files     the files on disk (CI): git log -p leaves out edits made while resolving a merge conflict
+#   scan.sh output <folder>   what a test run wrote, before it is uploaded or published (ADR 0009); also opens zip files
+#                             (Playwright traces). It can't read pictures, or a zip file embedded in an HTML page.
 # Exit 0 only if the scan ran and found nothing.
 set -euo pipefail
 
@@ -40,8 +42,15 @@ case "${1:-}" in
   files)
     gitleaks dir "${flags[@]}" .
     ;;
+  output)
+    if [ -z "$(find "${2:?usage: scan.sh output <folder>}" -type f 2>/dev/null | head -n 1)" ]; then
+      echo "There is nothing to scan in $2, so this check fails." >&2
+      exit 1
+    fi
+    gitleaks dir "${flags[@]}" --max-archive-depth 3 "$2"
+    ;;
   *)
-    echo "usage: scan.sh staged|history|files" >&2
+    echo "usage: scan.sh staged|history|files|output <folder>" >&2
     exit 2
     ;;
 esac
